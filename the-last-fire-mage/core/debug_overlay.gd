@@ -52,7 +52,7 @@ func _process(_delta: float) -> void:
 		"Voice packets sent: %d   received: %d" % [VoiceManager.packets_sent, VoiceManager.packets_received],
 		VoiceManager.status_line(), # FIX(S12, Claude): kbit/s line requested by the S12 card
 		"Mic level: %d%%   talking: %s   device: %s" % [int(VoiceManager.mic_level * 100), VoiceManager.local_speaking, AudioServer.input_device],
-		"Falloff: full <= %.0f m, silent >= %.0f m" % [VoiceManager.full_volume_distance, VoiceManager.silent_distance],
+		"Falloff: full <= %.1f m, silent >= %.0f m" % [VoiceManager.full_volume_distance, VoiceManager.silent_distance],
 		"FPS: %d" % Engine.get_frames_per_second(),
 	])
 	_label.text = "\n".join(lines)

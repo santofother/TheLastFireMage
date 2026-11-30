@@ -47,8 +47,8 @@ func _ready() -> void:
 	if not Adpcm.decode(PackedByteArray([1])).is_empty():
 		return _fail("malformed packet should decode to nothing")
 	# --- capture gain still applied before 4-bit quantisation (do not revert the volume fix)
-	if not is_equal_approx(VoiceManager.MIC_GAIN, 12.0) or VoiceManager.full_volume_distance != 8.0 or VoiceManager.silent_distance != 45.0:
-		return _fail("voice loudness tuning changed")
+	if not is_equal_approx(VoiceManager.MIC_GAIN, 12.0):
+		return _fail("voice capture gain changed")
 	# --- group rules
 	VoiceManager.set_voice_group(7, &"dead")
 	if VoiceManager.get_voice_group(7) != &"dead" or VoiceManager.get_voice_group(8) != &"alive":

@@ -20,10 +20,16 @@ func _ready() -> void:
 	assert(player.max_distance == 0.0, "no second engine distance fade")
 	VoiceManager._update_speakers(0.0)
 	assert(is_equal_approx(player.volume_db, 0.0), "nearby speech keeps full gain")
-	speaker.position.x = (VoiceManager.full_volume_distance + VoiceManager.silent_distance) * 0.5
+	speaker.position.x = 10.8
+	VoiceManager._update_speakers(0.0)
+	assert(is_equal_approx(player.volume_db, 0.0), "speech stays at full gain out to 10.8 m")
+	speaker.position.x = (10.8 + 50.0) * 0.5
 	VoiceManager._update_speakers(0.0)
 	assert(is_equal_approx(db_to_linear(player.volume_db), 0.75), "gentle proximity falloff")
-	speaker.position.x = VoiceManager.silent_distance
+	speaker.position.x = 45.0
+	VoiceManager._update_speakers(0.0)
+	assert(player.volume_db > -79.0, "speech is still audible at the old cutoff")
+	speaker.position.x = 50.0
 	VoiceManager._update_speakers(0.0)
 	assert(player.volume_db <= -79.0, "distant speech remains silent")
 	VoiceManager.unregister_speaker(2)

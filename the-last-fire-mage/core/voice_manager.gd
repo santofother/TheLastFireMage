@@ -60,8 +60,8 @@ const PLC_DECAY := 0.55 # TUNE: gain per concealed chunk
 const GEN_LENGTH := 0.5 ## AudioStreamGenerator buffer seconds
 
 ## Tunable falloff: full volume inside full_volume_distance, silent at silent_distance (gentle quadratic fade between).
-var full_volume_distance := 8.0
-var silent_distance := 45.0
+var full_volume_distance := 10.8
+var silent_distance := 50.0
 var push_to_talk := true
 var ptt_key: Key = KEY_V
 var enable_raw_voice := true
