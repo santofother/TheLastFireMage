@@ -109,7 +109,8 @@ func _on_stage(number: int, target: Vector3, radius: float, required: float, tim
 
 func _on_warning(number: int, seconds: float) -> void:
 	_warnings.append(number)
-	_check(number == _storm.stage + 1 and seconds > 0.0 and seconds <= 1.1, "warning precedes its stage")
+	_check(number == _storm.stage + 1 and seconds > 0.0 and seconds <= _storm.tuning.warning_time,
+		"warning precedes its stage")
 	_check(_storm.final_zone_radius == 0.0, "warnings do not reveal the final target")
 	if number == 1:
 		_saw_inactive = true
