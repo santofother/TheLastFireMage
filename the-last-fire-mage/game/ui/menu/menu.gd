@@ -22,6 +22,7 @@ var _join_lobby_btn: Button
 var _host_lan_btn: Button
 var _join_ip_btn: Button
 var _leave_btn: Button
+var _start_round_btn: Button # funky-physics: host starts the docks lobby from anywhere
 var _port_edit: LineEdit
 var _ip_edit: LineEdit
 var _mic_option: OptionButton
@@ -75,6 +76,10 @@ func _process(_delta: float) -> void:
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo \
 			and event.physical_keycode == KEY_ESCAPE and NetworkManager.is_in_session():
+		var lobby := GameEvents.system(&"lobby")
+		if not _root.visible and lobby and lobby.close_panels(): # Esc first closes a lobby stall panel
+			get_viewport().set_input_as_handled()
+			return
 		if not _root.visible:
 			_select_page("settings")
 		_show(not _root.visible)
@@ -89,7 +94,8 @@ func _show(on: bool) -> void:
 	_refresh_buttons()
 	if DisplayServer.get_name() != "headless":
 		var match_system := GameEvents.system(&"match")
-		var in_lobby: bool = match_system != null and match_system.phase == Enums.Phase.LOBBY and not match_system._exploring
+		var lobby := GameEvents.system(&"lobby")
+		var in_lobby: bool = lobby != null and lobby.any_panel_open()
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if on or not NetworkManager.is_in_session() or in_lobby else Input.MOUSE_MODE_CAPTURED
 
 
@@ -126,6 +132,14 @@ func _on_host_lan() -> void:
 func _on_join_ip() -> void:
 	_apply_name()
 	NetworkManager.join_enet(_ip_edit.text.strip_edges(), int(_port_edit.text))
+
+
+## Host, Esc menu, docks lobby: start the 3-second countdown from anywhere.
+func _on_start_round() -> void:
+	_show(false)
+	var lobby := GameEvents.system(&"lobby")
+	if lobby:
+		lobby.request_start()
 
 
 func _on_leave() -> void:
@@ -169,6 +183,10 @@ func _refresh_buttons() -> void:
 	_mage_count.editable = not in_s
 	_invite_btn.disabled = not (steam and SteamManager.lobby_id != 0)
 	_leave_btn.visible = in_s
+	if _start_round_btn:
+		var match_system := GameEvents.system(&"match")
+		_start_round_btn.visible = in_s and Net.is_server(self) and match_system != null \
+			and match_system.phase == Enums.Phase.LOBBY and GameEvents.system(&"lobby") != null
 
 
 # ---------------------------------------------------------------- settings
@@ -347,6 +365,9 @@ func _build_ui() -> void:
 			_landing.visible = true)
 	back.name = "BackButton"
 	v.add_child(back)
+	_start_round_btn = _button("START ROUND", _on_start_round)
+	UiStyle.style_primary(_start_round_btn, 22)
+	v.add_child(_start_round_btn)
 	_leave_btn = _button("LEAVE GAME", _on_leave)
 	v.add_child(_leave_btn)
 	_status = UiStyle.footer("Ready", 15)

@@ -5,10 +5,12 @@ extends RefCounted
 ## and gives them the player's multiplayer authority (the owning peer). Each scene's root node name must be
 ## unique among them, because RPC paths depend on it.
 
+## funky-physics: lobby players (NONE) can interact (stalls, grabbing friends); everyone gets slap/flop.
 const BY_ROLE := {
-	Enums.Role.NONE: [],
-	Enums.Role.VILLAGER: ["res://game/interact/interactor.tscn"],
-	Enums.Role.MAGE: ["res://game/mage/mage_abilities.tscn", "res://game/interact/interactor.tscn"],
+	Enums.Role.NONE: ["res://game/interact/interactor.tscn", "res://game/funky/funky_abilities.tscn"],
+	Enums.Role.VILLAGER: ["res://game/interact/interactor.tscn", "res://game/funky/funky_abilities.tscn"],
+	Enums.Role.MAGE: ["res://game/mage/mage_abilities.tscn", "res://game/interact/interactor.tscn",
+		"res://game/funky/funky_abilities.tscn"],
 	Enums.Role.SPECTATOR: [],
 }
 

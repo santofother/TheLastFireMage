@@ -85,6 +85,8 @@ var tuning: PlayerTuning
 @onready var _villager_visual: VillagerVisual = $VillagerVisual
 @onready var _mage_visual: MageVisual = $MageVisual
 @onready var _collision: CollisionShape3D = $Collision
+## Funky physics (carry/throw/flop/ragdoll), see game/funky/player_funk.gd.
+@onready var funk: PlayerFunk = $Funk
 
 ## Replicated stance flag; remote peers resize their own collision and visuals.
 var is_crouching := false
@@ -110,6 +112,12 @@ var net_state := PackedFloat32Array():
 var visual_y_offset := 0.0
 ## Seconds until a downed villager bleeds out. Counts on every peer for the HUD; the server decides the death.
 var bleed_out_left := 0.0
+## Peer id of the player holding this one (0 = not held). Set on every peer by the server (PlayerFunk).
+var carried_by_id := 0
+## Limp ragdoll state (thrown, slapped, slipped, or the flop key). Owner decides; synced by Sync.
+var is_flopping := false
+## Owner: the next landing deals no fall damage (set by bounce pads, cleared on landing by PlayerFunk).
+var fall_immune := false
 ## True while a villager is holding revive on this downed player (bleed-out pauses). Set by the server.
 var being_revived := false
 var _revive_ping_msec := -1000000 # NET: server. Last tick an Interactor channelled a revive on us.
@@ -193,7 +201,8 @@ func is_local() -> bool:
 
 ## True when movement/abilities may act: alive, not stunned/tumbling, no input lock.
 func can_control() -> bool:
-	return is_alive and not health.is_downed and _stun_left <= 0.0 and _locks.is_empty() and not is_tumbling
+	return is_alive and not health.is_downed and _stun_left <= 0.0 and _locks.is_empty() and not is_tumbling \
+		and carried_by_id == 0 and not is_flopping
 
 
 ## Shows the speaking icon (called every frame for the local player; remote via VoiceManager).
@@ -256,6 +265,13 @@ func apply_knockback(impulse: Vector3) -> void:
 		Net.broadcast(self, &"_rpc_knockback", [impulse])
 
 
+## NET: server only. Knocks the player over into a limp ragdoll for at least `seconds` with `impulse`
+## (slaps, flying bodies, rolling barrels). The owning peer applies it.
+func flop(seconds: float, impulse: Vector3) -> void:
+	if Net.is_server(self):
+		Net.broadcast(self, &"_rpc_flop", [seconds, impulse])
+
+
 ## NET: server only. Speed multiplier per source (e.g. &"carry" 0.85, &"net" 0.5); 1.0 removes it.
 func set_speed_modifier(source: StringName, mult: float) -> void:
 	if Net.is_server(self):
@@ -307,6 +323,40 @@ func _rpc_teleport(pos: Vector3) -> void:
 func _rpc_knockback(impulse: Vector3) -> void:
 	if Net.from_server(self):
 		_knockback += impulse
+
+
+@rpc("any_peer", "call_local", "reliable")
+func _rpc_flop(seconds: float, impulse: Vector3) -> void:
+	if Net.from_server(self) and is_multiplayer_authority():
+		funk.begin_flop(seconds, impulse)
+
+
+# ------------------------------------------------------------------ Carryable (other players pick us up)
+# CONTRACT: InteractManager calls these on the server, like for chickens. Logic lives in PlayerFunk.
+
+func can_be_carried() -> bool:
+	return funk.can_be_carried()
+
+
+func carry_speed_multiplier() -> float:
+	return funk.carry_speed_multiplier()
+
+
+## Carry kind for GameEvents.carry_changed (not the revive Interactable's kind).
+func carry_kind() -> StringName:
+	return &"player"
+
+
+func throw_impulse(aim: Vector3) -> Vector3:
+	return funk.throw_impulse(aim)
+
+
+func on_picked_up(carrier: Node) -> void:
+	funk.server_picked_up(carrier)
+
+
+func on_dropped(pos: Vector3, impulse: Vector3) -> void:
+	funk.server_dropped(pos, impulse)
 
 
 @rpc("any_peer", "call_local", "reliable")
@@ -475,6 +525,8 @@ func net_position() -> Vector3:
 
 ## Render remote players NET_INTERP_DELAY behind the newest data, interpolating between snapshots.
 func _net_interpolate() -> void:
+	if funk.place_remote(): # held players ride the carrier's hands as this peer sees them
+		return
 	if _snaps.is_empty():
 		return
 	var rt := _net_now() - _clock_offset - NET_INTERP_DELAY
@@ -517,6 +569,8 @@ func _physics_step(delta: float) -> void:
 		global_position.z = t.y
 		velocity = Vector3.ZERO
 		move_and_slide()
+		return
+	if funk.owner_step(delta): # held, thrown or flopping: PlayerFunk moves the body
 		return
 
 	rotate_y(-input.look_delta.x)
@@ -612,11 +666,14 @@ func _physics_step(delta: float) -> void:
 	is_airborne = not is_on_floor()
 	_bump_players(approach)
 	_smash_furniture(approach)
+	funk.after_move(approach, false)
 	if is_on_floor() and not grounded and velocity.y <= 0.0:
 		var drop := _fall_peak_y - global_position.y
 		var sprawls := drop >= tuning.fall_tumble_height
 		# CONTRACT: whenever the sprawl plays the player takes fall damage, even after a mid-air mantle.
-		if is_alive and (sprawls or not _mantled_in_air):
+		if fall_immune: # bounce pads: no fall damage and no sprawl
+			sprawls = false
+		elif is_alive and (sprawls or not _mantled_in_air):
 			_report_fall(maxf(drop, tuning.fall_story_height) if sprawls else drop, _jump_sprinted, _jumped_in_air)
 		_jumped_in_air = false
 		if is_alive and sprawls:
@@ -1015,6 +1072,7 @@ func _read_input(delta: float) -> void:
 	else:
 		input.clear()
 	_pending_look = Vector2.ZERO
+	funk.capture_input(input)
 	if not can_control():
 		input.clear()
 

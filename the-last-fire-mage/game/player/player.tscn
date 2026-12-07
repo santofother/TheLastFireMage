@@ -6,6 +6,7 @@
 [ext_resource type="PackedScene" path="res://game/player/villager/red-villager-animations.glb" id="4_model"]
 [ext_resource type="Script" path="res://game/player/mage/mage_visual.gd" id="5_mage"]
 [ext_resource type="PackedScene" path="res://game/player/mage/mage-animations.glb" id="6_mage"]
+[ext_resource type="Script" path="res://game/funky/player_funk.gd" id="7_funk"]
 
 [sub_resource type="CapsuleShape3D" id="shape"]
 radius = 0.4
@@ -44,6 +45,9 @@ properties/6/replication_mode = 1
 properties/7/path = NodePath(".:air_tuck_lift")
 properties/7/spawn = true
 properties/7/replication_mode = 1
+properties/8/path = NodePath(".:is_flopping")
+properties/8/spawn = true
+properties/8/replication_mode = 2
 
 [node name="Player" type="CharacterBody3D" groups=["players"]]
 collision_layer = 2
@@ -108,3 +112,6 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.6, -0.55)
 [node name="Sync" type="MultiplayerSynchronizer" parent="."]
 replication_interval = 0.05
 replication_config = SubResource("repl")
+
+[node name="Funk" type="Node" parent="."]
+script = ExtResource("7_funk")

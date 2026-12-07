@@ -1,0 +1,13 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://game/funky/tests/funky_test.gd" id="1"]
+[ext_resource type="PackedScene" path="res://game/interact/interact_manager.tscn" id="2"]
+[ext_resource type="Script" path="res://game/funky/funky_manager.gd" id="3"]
+
+[node name="FunkyTest" type="Node3D"]
+script = ExtResource("1")
+
+[node name="Interact" parent="." instance=ExtResource("2")]
+
+[node name="Funky" type="Node" parent="."]
+script = ExtResource("3")

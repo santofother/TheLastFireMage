@@ -78,7 +78,8 @@ func server_interact(player: Player, target: Interactable) -> void:
 		_reject(player, "%s not usable" % target.get_parent().name)
 		return
 	var root := target.get_parent()
-	if root.has_method(&"can_be_carried"):
+	# FIX(funky-physics, claude): players are Carryable now; their revive Interactable must not pick them up.
+	if root.has_method(&"can_be_carried") and (not root.has_method(&"carry_kind") or root.call(&"carry_kind") == target.kind):
 		_begin_carry(player, root)
 	target.interact(player)
 
@@ -92,8 +93,21 @@ func server_release(player: Player, throw: bool, aim: Vector3) -> void:
 		return
 	var impulse := Vector3.ZERO
 	if throw:
-		impulse = _clean_aim(player, aim) * tuning.throw_speed + Vector3.UP * tuning.throw_lift
+		var obj := carried_by(player.peer_id)
+		# funky-physics: a carried object may pick its own throw speed (players fly further than chickens).
+		impulse = obj.call(&"throw_impulse", _clean_aim(player, aim)) if obj.has_method(&"throw_impulse") \
+			else _clean_aim(player, aim) * tuning.throw_speed + Vector3.UP * tuning.throw_lift
 	_drop(player.peer_id, _release_point(player), impulse)
+
+
+## NET: server only. Makes `peer_id` let go of what it carries, whatever its state (a held player wriggled
+## free). The object gets `on_dropped(where it is, impulse)`.
+func force_release(peer_id: int, impulse := Vector3.ZERO) -> void:
+	var obj := carried_by(peer_id) as Node3D
+	if obj == null:
+		return
+	var player := Players.get_player(peer_id) as Player
+	_drop(peer_id, _release_point(player) if player else obj.global_position, impulse)
 
 
 ## NET: server only, from HideSpot. Moves the carried object into `spot`. The spot already validated capacity.
@@ -167,6 +181,8 @@ func _is_gone(obj: Variant) -> bool:
 
 
 func _kind_of(obj: Node) -> StringName:
+	if obj.has_method(&"carry_kind"):
+		return obj.call(&"carry_kind")
 	var area := obj.get_node_or_null(^"Interactable") as Interactable
 	return area.kind if area and area.kind != &"" else &"item"
 

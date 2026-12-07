@@ -31,7 +31,8 @@ var _reason := ""
 var _autostart_used := false
 var _session_closed := false
 var _roster_key := "uninitialized"
-var _exploring := false
+## funky-physics: the lobby is the docks; this panel only shows while the host stall (or Esc) opened it.
+var _panel_open := false
 var _bot_count: SpinBox
 var _lobby_background: TextureRect
 var _roster_label: Label
@@ -158,9 +159,18 @@ func _process(delta: float) -> void:
 	_update_ui()
 
 
-## Host pressed START ROUND. Party mode is the default: everyone is mage once (the host's pick goes first).
-## Falls back to a single round when there is no scoring system (e.g. minimal test scenes).
+## START ROUND in the host panel: the docks lobby counts down first (LobbyWorld.request_start).
 func _on_start_pressed() -> void:
+	var lobby := GameEvents.system(&"lobby")
+	if lobby and lobby.has_method(&"request_start"):
+		lobby.request_start()
+	else:
+		host_start()
+
+
+## NET: server. Starts the party now. Party mode is the default: everyone is mage once (the host's pick
+## goes first). Falls back to a single round when there is no scoring system (e.g. minimal test scenes).
+func host_start() -> void:
 	var scoring := GameEvents.system(&"scoring")
 	if scoring == null or not Net.is_server(self):
 		start_round(mage_id)
@@ -421,7 +431,7 @@ func _on_session_started() -> void:
 func _on_session_ended(_message: String) -> void:
 	# WHY: queued player bodies can survive one frame after the transport is removed.
 	_session_closed = true
-	_exploring = false
+	_panel_open = false
 	_lobby.visible = false
 	_lobby_background.visible = false
 	_known.clear()
@@ -535,24 +545,62 @@ func _update_blind() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if _exploring and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_ESCAPE:
-		_exploring = false
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if _panel_open and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_ESCAPE:
+		close_lobby_panel()
 		get_viewport().set_input_as_handled()
 
 
+## "BACK TO THE DOCKS": close the panel and walk again.
 func _on_explore_town() -> void:
-	# FIX(S05, Codex): solo map playtests need captured input before a multiplayer round starts.
+	close_lobby_panel()
+
+
+## True while the host panel is on screen (the docks lobby is otherwise played in the world).
+func lobby_panel_open() -> bool:
+	return _panel_open
+
+
+## Local: shows the host panel (from the HOST'S STALL). Non-hosts see it read-only.
+func open_lobby_panel() -> void:
 	if NetworkManager.is_in_session() and phase == Enums.Phase.LOBBY:
-		_exploring = true
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		_panel_open = true
+
+
+## Local: hides the host panel; the cursor is captured again by _update_ui.
+func close_lobby_panel() -> void:
+	_panel_open = false
+
+
+## NET: server. Enough players (and at least one villager) to start?
+func can_host_start() -> bool:
+	return Net.is_server(self) and Players.all().size() >= _required_players()
+
+
+## Why START is not possible yet ("" when it is).
+func start_blocker() -> String:
+	var required := _required_players()
+	return "" if Players.all().size() >= required else "Need %d players (including at least one villager)" % required
+
+
+func _required_players() -> int:
+	return maxi(maxi(2, tuning.min_players), mage_count + 1)
+
+
+## Lobby portrait for a villager skin id (also used by the wardrobe stall).
+func portrait(skin: int) -> Texture2D:
+	return _portraits[clampi(skin, 0, _portraits.size() - 1)] if not _portraits.is_empty() else null
+
+
+## Cycles the local player's villager look (wardrobe stall and the host panel cards).
+func change_character(direction := 1) -> void:
+	_change_character(direction)
 
 
 func _update_ui() -> void:
 	_update_blind()
 	var was_visible := _lobby.visible
-	_lobby.visible = NetworkManager.is_in_session() and phase == Enums.Phase.LOBBY and not _exploring
-	_lobby_background.visible = _lobby.visible
+	_lobby.visible = NetworkManager.is_in_session() and phase == Enums.Phase.LOBBY and _panel_open
+	_lobby_background.visible = false # the docks are the background now
 	if DisplayServer.get_name() != "headless":
 		# FIX(S05, Codex): release the cursor on entry, not every frame while exploring.
 		if _lobby.visible and not was_visible:
@@ -590,7 +638,7 @@ func _update_ui() -> void:
 	_count.set_value_no_signal(mage_count)
 	_bot_count.editable = Net.is_server(self)
 	_invite.disabled = not SteamManager.available or SteamManager.lobby_id == 0
-	var required := maxi(maxi(2, tuning.min_players), mage_count + 1)
+	var required := _required_players()
 	_start.disabled = not Net.is_server(self) or roster.size() < required
 	var message := "Choose the Mage and start" if Net.is_server(self) else "Waiting for host"
 	if Net.is_server(self) and roster.size() < required:
@@ -644,9 +692,10 @@ func _style_lobby() -> void:
 	_start.text = "START ROUND"
 	UiStyle.style_primary(_start, 30)
 	var explore := content.get_node("Explore") as Button
-	explore.text = "EXPLORE TOWN"
+	explore.text = "BACK TO THE DOCKS"
 	UiStyle.style_dark(explore, 18)
 	var help := content.get_node("ExploreHelp") as Label
+	help.text = "Walk around while you wait. Esc closes this stall;\nEsc again opens the menu (host: START ROUND)."
 	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	help.add_theme_font_size_override("font_size", 14)
 	help.add_theme_color_override("font_color", Color("cfae84"))

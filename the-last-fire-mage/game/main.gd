@@ -49,6 +49,11 @@ func spawn_player(id: int, pname: String, is_bot: bool = false) -> Node:
 	var i := players.get_child_count()
 	var pos: Vector3 = (spawns[i % spawns.size()] as Node3D).global_position if not spawns.is_empty() \
 		else FALLBACK_SPAWNS[i % FALLBACK_SPAWNS.size()]
+	# funky-physics: in the LOBBY phase everyone arrives on the pier by the stalls (LobbyWorld).
+	var lobby := GameEvents.system(&"lobby")
+	var match_system := GameEvents.system(&"match")
+	if lobby and lobby.active and (match_system == null or match_system.phase == Enums.Phase.LOBBY):
+		pos = lobby.spawn_point(i)
 	var node := spawner.spawn({"id": id, "name": pname, "pos": pos, "bot": is_bot})
 	print("[Game] Spawned ", pname, " (", id, ")", " [bot]" if is_bot else "")
 	return node

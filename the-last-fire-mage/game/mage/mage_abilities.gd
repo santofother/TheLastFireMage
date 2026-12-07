@@ -35,7 +35,9 @@ func _physics_process(delta: float) -> void:
 	var aim := -_player.camera_rig.global_basis.z
 	if _player.input.ability_1_pressed:
 		_request(&"ignite", aim)
-	if _player.input.primary_pressed:
+	# FIX(funky-physics, claude): LMB throws a held villager (Interactor) instead of swinging the knife.
+	var interact := GameEvents.system(&"interact") as InteractManager
+	if _player.input.primary_pressed and (interact == null or interact.carried_kind(_player.peer_id) == &""):
 		_request(&"knife", aim)
 	if _player.input.ability_2_pressed:
 		_request(&"fire_wave", aim)

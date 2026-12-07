@@ -21,6 +21,8 @@ Paths are relative to `the-last-fire-mage/`.
 | `game/firestorm/` | S14 | `Systems/Firestorm` | `&"firestorm"` |
 | `game/counterplay/` | S15 | `Systems/Counterplay` | `&"counterplay"` |
 | `game/scoring/` | S16 | `Systems/Scoring` | `&"scoring"` |
+| `game/funky/` | funky-physics | `Systems/Funky` + `Player/Funk` + `Player/Abilities/Funky` | `&"funky"` |
+| `game/lobby/`, `tools/lobby/` | funky-physics | `Systems/Lobby` | `&"lobby"` |
 
 Rules: **nobody but the head engineer edits `main.tscn`, `main.gd`, `project.godot` or `game/common/`.**
 A system changes itself by editing its own root scene (add children, synchronizers, sub-scenes there).
@@ -63,6 +65,8 @@ live in `game/<sys>/tests/` (scenes) + `tools/tests/<sys>_test.sh` (runner).
 5 props (thrown items, rigid props) · 6 hitboxes (server queries) · 7 triggers (zones) · 8 spectator ·
 9 furniture (town props: blocks players and bakes into the navmesh; flame and the camera pass through).
 Player: layer 2, mask 1+2+5+9. Chicken: layer 3, mask 1+5. Dead players: layer 0 (still stand on the floor).
+Carried players: layer 0, mask 0. Ragdoll capsules (`RagdollRig`): layer 0, mask 1+9 (visual only, never
+block anyone). `PhysicsProp` (barrels, crates, ball): layer 5, mask 1+5+9. `Bouncer`/`SlipperyFish`: layer 7, mask 2.
 
 ## GameEvents
 `game/common/game_events.gd`. A local signal bus plus a registry (`register_system`, `system(name)`).
@@ -132,11 +136,17 @@ S02 wrote the contract; S03 owns the file and must keep all of this working:
   `GameEvents.player_died`; on revive it restores. Camera: any card takes the view with its own
   `camera.make_current()` and gives it back with `player.camera.make_current()`.
 - Sync: `Sync` (position/rotation, 20 Hz, owner authority). S03 may add synced anim/state flags there.
+- Funky physics (`$Funk`, `PlayerFunk`): vars `carried_by_id` (0 = free), `is_flopping` (synced, ragdoll on),
+  `fall_immune` (skip the hard-landing sprawl once, set by bounces/throws). `can_control()` is also false while
+  carried or flopping. Server hook `flop(seconds, impulse)` (owner ragdolls and slides). Players are
+  **Carryable** (methods delegate to `funk`) with `carry_kind() == &"player"`; the owner moves its own body
+  while carried (glued to the carrier's `carry_socket`) and wriggles free with Jump.
 
 ## InputMap (all defined; don't add actions without the head engineer)
 move_forward/back/left/right (WASD + arrows), jump (Space), sprint (Shift), crouch (Ctrl, C), interact (E),
 drop (G), primary (LMB: mage knife, villager throw), ability_1 (RMB, Q: ignite), ability_2 (F: fire wave),
-push_to_talk (V), scoreboard (Tab), debug (F3), menu (Esc). `core/` still reads raw keys (V, F3, F4) to stay
+push_to_talk (V), scoreboard (Tab), debug (F3), menu (Esc), flop (X: go ragdoll on purpose). Villagers'
+ability_2 (F) is the funky slap; the mage keeps F for fire wave. `core/` still reads raw keys (V, F3, F4) to stay
 game-agnostic; S12 may switch voice to the `push_to_talk` action with a key fallback.
 
 ## Match
@@ -169,6 +179,10 @@ table (one carrier per object) and fires `carry_changed`.
 `on_dropped(pos, impulse)`, `on_hidden(spot)`, `on_unhidden()`. The object syncs its own state and every
 peer places it at the carrier's `carry_socket` while carried (no reparenting of networked nodes).
 S10 applies the carry slow with `player.set_speed_modifier(&"carry", obj.carry_speed_multiplier())`.
+Optional Carryable methods: `carry_kind() -> StringName` (a carry only starts if it matches the
+Interactable's `kind`, so a player's other Interactables can't pick them up), `throw_impulse(aim) -> Vector3`
+(overrides the default throw). `InteractManager.force_release(peer_id, impulse)` (server) drops whatever that
+peer carries, used when a held player wriggles free.
 
 ## Mage
 `MageAbilities` (Node3D, under `Player/Abilities`). Owner peer reads `player.input` and RPCs requests;
@@ -220,6 +234,26 @@ data-driven `voice_rules` table (`set_voice_rule`). The game calls them; `core/`
 ## Bots
 `--bot` (client) or `--bots=N` (host) handled by `BotManager`. A `BotBrain` implements
 `fill_input(player, input, delta)` and is set as `player.input_driver`.
+
+## Funky physics
+`FunkyManager` (`Systems/Funky`, tuning `game/funky/tuning_funky.tres`, log `[Funky]`). Server rules for
+grabbing players: `can_grab(who, target)`, `static grab_allowed(who_role, target_role, target_stunned,
+in_lobby)` (lobby: anyone; villager → villager or a stunned mage; mage → villager). Server `server_slap`,
+owner requests `request_kick(player, prop, impulse)` and `request_hit(player, other, vel)` (a flung body
+flops villagers and stuns the mage). `FunkyAbilities` (`Player/Abilities/Funky`, all roles via `RoleScenes`)
+does the villager slap. `RagdollRig` is a SkeletonModifier3D built lazily per visible skeleton; it only
+changes looks, the CharacterBody3D stays the source of truth. `PhysicsProp` (group `funky_prop`) is
+simulated on the server, frozen and lerped on clients (`net_xform`, 20 Hz). `Bouncer` and `SlipperyFish`
+are trigger Areas that act on the local owner's player only.
+
+## Lobby (docks)
+`LobbyWorld` (`Systems/Lobby`, log `[Lobby]`) is active only in `Phase.LOBBY`: players spawn on the pier
+(`spawn_point(i)`; `main.gd` uses it in LOBBY), with two stalls (host settings + start, wardrobe + guidebook),
+a trampoline, props and fish. Stalls are Interactables (`stall_host`, `stall_wardrobe`, `stall_book`); the
+server answers with `_rpc_open` to that peer. Host start: `request_start()` (stall or Esc-menu "START ROUND")
+runs a 3 s synced countdown, then `MatchManager.host_start()`. Panels: `open_panel(kind)`, `any_panel_open()`,
+`close_panels()`; the old match lobby UI shows only while the host panel is open. Leaving the lobby phase
+hides and disables the stalls; returning to it resets props and teleports everyone back to the pier.
 
 ## Tests
 `tools/run_tests.sh` runs every `tools/tests/*.sh`. Existing: `net_test.sh` (3 peers, positions + voice),
