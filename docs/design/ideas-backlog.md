@@ -97,7 +97,8 @@ turned on/off, and its main numbers tuned, from the host stall. That makes featu
   field or a new byte) ⚠ voice contract. The shout ring can be **local**: the Mage's own client already
   receives the voice, so it draws the ring from that speaker's packet level; no new RPC. New InputMap
   actions ⚠.
-- **Open:** Keys? (Suggestion: hold Alt = whisper, hold B = shout, both work with push-to-talk V.)
+- **Open:** Keys? (Suggestion: hold Alt = whisper; shout key to pick. B is taken by the emote wheel, Z by the emote camera.
+  Both work with push-to-talk V.)
 
 ### I05 — Mage ability "Ember Ears" · S ⚠
 - **What:** For 6 s (guess), villager voices reach the Mage from 2× as far away, with stronger left/right
@@ -174,7 +175,8 @@ turned on/off, and its main numbers tuned, from the host stall. That makes featu
 ### I14 — Fire-trap rune · M ⚠
 - **What:** Unlocks at tier 2. The Mage places a glowing rune on the ground (max 2). A villager stepping on it is
   slowed and burned for a moment.
-- **Build:** `MageAbilities` new ability; needs an `ability_3` InputMap action ⚠ (also the Ember Ears key).
+- **Build:** `MageAbilities` new ability; `ability_3` (R) already exists in the InputMap; deciding which Mage extras share R, or need another key, is ⚠
+  (also the Ember Ears key).
   GDD says power only upgrades damage/range/spread, so unlocking abilities by tier is a design change ⚠.
 
 ### I15 — Flare · S ⚠
