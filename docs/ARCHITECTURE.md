@@ -23,6 +23,7 @@ Paths are relative to `the-last-fire-mage/`.
 | `game/scoring/` | S16 | `Systems/Scoring` | `&"scoring"` |
 | `game/funky/` | funky-physics | `Systems/Funky` + `Player/Funk` + `Player/Abilities/Funky` | `&"funky"` |
 | `game/lobby/`, `tools/lobby/` | funky-physics | `Systems/Lobby` | `&"lobby"` |
+| `game/emote/`, `tools/emote/` | S20 | `Player/Abilities/Emotes` (all roles but spectator) | — |
 
 Rules: **nobody but the head engineer edits `main.tscn`, `main.gd`, `project.godot` or `game/common/`.**
 A system changes itself by editing its own root scene (add children, synchronizers, sub-scenes there).
@@ -145,7 +146,8 @@ S02 wrote the contract; S03 owns the file and must keep all of this working:
 ## InputMap (all defined; don't add actions without the head engineer)
 move_forward/back/left/right (WASD + arrows), jump (Space), sprint (Shift), crouch (Ctrl, C), interact (E),
 drop (G), primary (LMB: mage knife, villager throw), ability_1 (RMB, Q: ignite), ability_2 (F: fire wave),
-push_to_talk (V), scoreboard (Tab), debug (F3), menu (Esc), flop (X: go ragdoll on purpose). Villagers'
+push_to_talk (V), scoreboard (Tab), debug (F3), menu (Esc), flop (X: go ragdoll on purpose), emote (B: hold for
+the emote wheel). Villagers'
 ability_2 (F) is the funky slap; the mage keeps F for fire wave. `core/` still reads raw keys (V, F3, F4) to stay
 game-agnostic; S12 may switch voice to the `push_to_talk` action with a key fallback.
 
@@ -254,6 +256,14 @@ server answers with `_rpc_open` to that peer. Host start: `request_start()` (sta
 runs a 3 s synced countdown, then `MatchManager.host_start()`. Panels: `open_panel(kind)`, `any_panel_open()`,
 `close_panels()`; the old match lobby UI shows only while the host panel is open. Leaving the lobby phase
 hides and disables the stalls; returning to it resets props and teleports everyone back to the pier.
+
+## Emotes
+`Emotes` (`Player/Abilities/Emotes`, from `RoleScenes` for NONE/VILLAGER/MAGE, log `[Emote]`). Hold B: `EmoteWheel`
+(local human only, CanvasLayer 15) eats mouse motion while open and picks on release; freeing the mouse closes it.
+Owner `play(id) -> bool` / `stop()` broadcast `_rpc_emote(id)` (any_peer, reliable, ignored unless the sender owns the
+player); every peer animates with `EmotePose`, a SkeletonModifier3D kept last under the visible skeleton. Cosmetic
+only: the server decides nothing. Ids/labels/durations live in `EmoteDefs`. The owner cancels on attack, ability,
+interact, drop, flop, mantle or losing control; moving only fades a full-body emote's legs. Bots may call `play()`.
 
 ## Tests
 `tools/run_tests.sh` runs every `tools/tests/*.sh`. Existing: `net_test.sh` (3 peers, positions + voice),
