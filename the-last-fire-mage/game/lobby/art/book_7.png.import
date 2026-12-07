@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bkcmd3rg3040i"
-path="res://.godot/imported/book_4.svg-9ae0101c480cca2436fe717fc93ad128.ctex"
+uid="uid://cs43w8g472v8m"
+path="res://.godot/imported/book_7.png-cb6712d54551c86ac617763877c1b536.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://game/lobby/art/book_4.svg"
-dest_files=["res://.godot/imported/book_4.svg-9ae0101c480cca2436fe717fc93ad128.ctex"]
+source_file="res://game/lobby/art/book_7.png"
+dest_files=["res://.godot/imported/book_7.png-cb6712d54551c86ac617763877c1b536.ctex"]
 
 [params]
 
@@ -38,6 +38,3 @@ process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
 detect_3d/compress_to=1
-svg/scale=2.0
-editor/scale_with_editor_scale=false
-editor/convert_colors_with_editor_theme=false

@@ -88,7 +88,18 @@ func _client_flow() -> void:
 	var skin := me.villager_skin
 	_lobby.wardrobe._cycle(1)
 	_check(me.villager_skin != skin, "wardrobe changes my look")
-	_check(_lobby.close_panels() and not _lobby.wardrobe.visible, "panels close")
+	_lobby.wardrobe.book_requested.emit()
+	var book := _lobby.book
+	_check(book.visible, "wardrobe opens the guidebook")
+	for page in BookPanel.PAGES.size():
+		var texture := book._picture.texture
+		var expected := "res://game/lobby/art/book_%d.png" % (page + 1)
+		_check(texture != null and texture.resource_path == expected,
+			"guidebook page %d loads its illustration" % (page + 1))
+		if not book._next.disabled:
+			book._next.pressed.emit()
+	_check(book._next.disabled and book.page == BookPanel.PAGES.size() - 1, "guidebook reaches the last page")
+	_check(_lobby.close_panels() and not book.visible and not _lobby.wardrobe.visible, "panels close")
 	var host_player: Player = Players.get_player(1)
 	await _until(func() -> bool: return host_player.global_position.distance_to(HOST_SPOT) < 0.5, 900)
 	await _ticks(15)

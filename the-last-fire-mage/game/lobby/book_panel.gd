@@ -1,13 +1,23 @@
 class_name BookPanel
 extends PanelContainer
-## The guidebook from the wardrobe stall: how the game works, one doodle per page. Owner: lobby
-## (funky-physics). Pictures are `res://game/lobby/art/book_N.svg` (drawn by tools/lobby/draw_book_doodles.py;
-## swap in real art with the same names). NET: local UI only.
+## The illustrated guidebook from the wardrobe stall. Owner: lobby (funky-physics).
+## NET: local UI only.
 ## Public API: `open()`, `page`, `PAGES`, signal `closed`.
 
 signal closed
 
-## [title, text] per page; the picture is book_<index+1>.svg.
+const _ILLUSTRATIONS: Array[Texture2D] = [
+	preload("res://game/lobby/art/book_1.png"),
+	preload("res://game/lobby/art/book_2.png"),
+	preload("res://game/lobby/art/book_3.png"),
+	preload("res://game/lobby/art/book_4.png"),
+	preload("res://game/lobby/art/book_5.png"),
+	preload("res://game/lobby/art/book_6.png"),
+	preload("res://game/lobby/art/book_7.png"),
+	preload("res://game/lobby/art/book_8.png"),
+]
+
+## [title, text] per page, in the same order as the illustrations.
 const PAGES := [
 	["Welcome to the Docks!", "This sleepy seaside town has one tiny problem: one of you is secretly the FIRE MAGE.\n\nEveryone else is a villager. This book will help you survive. Probably."],
 	["The Fire Mage", "The mage gets a knife, can set it on fire (Q / right-click) and blast a Fire Wave (F).\n\nVillagers can't hurt the mage. Villagers can run, hide, scream and be clever."],
@@ -115,8 +125,7 @@ func _turn(step: int) -> void:
 
 
 func _show_page() -> void:
-	var path := "res://game/lobby/art/book_%d.svg" % (page + 1)
-	_picture.texture = load(path) as Texture2D if ResourceLoader.exists(path) else null
+	_picture.texture = _ILLUSTRATIONS[page]
 	_title.text = PAGES[page][0]
 	_text.text = PAGES[page][1]
 	_number.text = "page %d of %d" % [page + 1, PAGES.size()]
