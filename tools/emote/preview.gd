@@ -5,7 +5,8 @@ extends SceneTree
 ## Options: --emotes=0,3 (ids, default all), --times=0.6,1.3 (s into each emote), --skins=0,2,4 (villager skins),
 ## --side (camera from the side instead of 3/4 front), --focus=N (close-up on character N, left to right in
 ## world x: skins first, the mage last; --focus-y=0.8 frames the taller mage).
-## --wheel saves a 1280x720 shot of the open wheel instead.
+## --wheel saves a 1280x720 shot of the open wheel instead; --selfie (with --focus=N, --emotes=ID) saves what the
+## Z front camera shows.
 ## Each row is one emote; each column a time; every tile shows the chosen villager skins plus the mage.
 
 func _initialize() -> void:

@@ -147,7 +147,7 @@ S02 wrote the contract; S03 owns the file and must keep all of this working:
 move_forward/back/left/right (WASD + arrows), jump (Space), sprint (Shift), crouch (Ctrl, C), interact (E),
 drop (G), primary (LMB: mage knife, villager throw), ability_1 (RMB, Q: ignite), ability_2 (F: fire wave),
 push_to_talk (V), scoreboard (Tab), debug (F3), menu (Esc), flop (X: go ragdoll on purpose), emote (B: hold for
-the emote wheel). Villagers'
+the emote wheel), emote_camera (Z: flip to a front view of yourself and back). Villagers'
 ability_2 (F) is the funky slap; the mage keeps F for fire wave. `core/` still reads raw keys (V, F3, F4) to stay
 game-agnostic; S12 may switch voice to the `push_to_talk` action with a key fallback.
 
@@ -264,6 +264,9 @@ Owner `play(id) -> bool` / `stop()` broadcast `_rpc_emote(id)` (any_peer, reliab
 player); every peer animates with `EmotePose`, a SkeletonModifier3D kept last under the visible skeleton. Cosmetic
 only: the server decides nothing. Ids/labels/durations live in `EmoteDefs`. The owner cancels on attack, ability,
 interact, drop, flop, mantle or losing control; moving only fades a full-body emote's legs. Bots may call `play()`.
+`EmoteCamera` (local human only) borrows the view with `make_current()` only while the player camera has it and
+always hands it back with `player.camera.make_current()`: Z toggles it any time; the Esc-menu setting
+`EmoteCamera.auto_on_emote` (saved as `emotes/auto_front_camera`, default off) also swings it in for standing emotes.
 
 ## Tests
 `tools/run_tests.sh` runs every `tools/tests/*.sh`. Existing: `net_test.sh` (3 peers, positions + voice),

@@ -45,6 +45,9 @@ func _run() -> void:
 	if "--wheel" in OS.get_cmdline_user_args():
 		await _wheel_shot(out)
 		return
+	if "--selfie" in OS.get_cmdline_user_args():
+		await _selfie_shot(out, _players[int(_arg("focus", "0"))])
+		return
 	var sheet := Image.create(TILE.x * times.size(), TILE.y * ids.size(), false, Image.FORMAT_RGBA8)
 	for row in ids.size():
 		var id := int(ids[row])
@@ -132,4 +135,19 @@ func _wheel_shot(out: String) -> void:
 	await RenderingServer.frame_post_draw
 	get_tree().root.get_texture().get_image().save_png(out)
 	print("[TEST] emote wheel -> %s (hovered %d)" % [out, wheel.hovered])
+	get_tree().quit(0)
+
+
+func _selfie_shot(out: String, p: Player) -> void:
+	get_tree().root.size = Vector2i(1280, 720)
+	var emotes := p.get_ability(&"Emotes") as Emotes
+	emotes.camera = EmoteCamera.new()
+	emotes.add_child(emotes.camera)
+	p.camera.make_current()
+	emotes.play(int(_arg("emotes", "2")))
+	emotes.toggle_camera()
+	await get_tree().create_timer(0.9).timeout
+	await RenderingServer.frame_post_draw
+	get_tree().root.get_texture().get_image().save_png(out)
+	print("[TEST] emote selfie -> %s" % out)
 	get_tree().quit(0)

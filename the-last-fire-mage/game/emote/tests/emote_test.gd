@@ -150,8 +150,47 @@ func _offline() -> void:
 	await _seconds(0.8)
 	_check(not _tongue_shown(e.pose) and e.pose.emote == -1, "tongue goes away when the emote fades")
 
+	# Front camera: only the local human gets one, so give this bot one.
+	var cam := EmoteCamera.new()
+	e.add_child(cam)
+	e.camera = cam
+	p.camera.make_current()
+	_check(not EmoteCamera.auto_on_emote, "the automatic front camera setting defaults to off")
+	_check(e.play(EmoteDefs.Id.WAVE), "wave with the default camera setting")
+	await _seconds(0.6)
+	_check(p.camera.current and not cam.current, "by default emoting keeps the normal camera")
+	e.toggle_camera()
+	await _seconds(0.8)
+	_check(cam.current and cam.blend >= 0.99 and cam.is_manual(), "Z swings to the front view")
+	_check((cam.global_position - _cam_target(p)).normalized().dot(-p.global_basis.z) > 0.8,
+		"the front camera is in front of the character")
+	await _seconds(EmoteDefs.duration(EmoteDefs.Id.WAVE))
+	_check(e.current == -1 and cam.wants_front(), "a front view picked with Z stays after the emote ends")
+	drv.hold = {move = Vector2(0, -1)}
+	await _seconds(0.5)
+	drv.hold = {}
+	_check(cam.wants_front(), "and stays while walking")
+	e.toggle_camera()
+	var closest := await _swing_back(p, cam)
+	_check(p.camera.current and not cam.current, "Z again swings back to the normal camera")
+	_check(closest > 0.5, "the swing goes around the character, not through it (%.2f m)" % closest)
+
+	EmoteCamera.auto_on_emote = true
+	await _seconds(0.3)
+	_check(e.play(EmoteDefs.Id.THUMBS_UP), "thumbs up with the automatic setting on")
+	await _seconds(0.8)
+	_check(cam.current and not cam.is_manual(), "the setting swings to the front when emoting standing still")
+	drv.hold = {move = Vector2(0, -1)}
+	await _swing_back(p, cam)
+	drv.hold = {}
+	_check(p.camera.current and e.current == EmoteDefs.Id.THUMBS_UP, "walking swings an automatic view back, the emote goes on")
+	await _seconds(EmoteDefs.duration(EmoteDefs.Id.THUMBS_UP))
+	EmoteCamera.auto_on_emote = false
+	e.toggle_camera()
+	await _seconds(0.3)
 	p.set_role(Enums.Role.MAGE)
 	await _ticks(5)
+	_check(p.camera.current, "a role change mid-emote hands the view back to the player camera")
 	var m := p.get_ability(&"Emotes") as Emotes
 	_check(m != null, "the mage gets Emotes")
 	for id in EmoteDefs.COUNT:
@@ -205,6 +244,20 @@ func _press_emote(down: bool) -> void:
 	ev.action = &"emote"
 	ev.pressed = down
 	Input.parse_input_event(ev)
+
+
+func _cam_target(p: Player) -> Vector3:
+	return p.global_position + Vector3.UP * p.tuning.height * EmoteCamera.LOOK_HEIGHT
+
+
+# Waits (up to 2 s) for the front camera to hand the view back; returns its closest pass to the character.
+func _swing_back(p: Player, cam: EmoteCamera) -> float:
+	var closest := INF
+	var give_up := Time.get_ticks_msec() + 2000
+	while cam.current and Time.get_ticks_msec() < give_up:
+		closest = minf(closest, cam.global_position.distance_to(_cam_target(p)))
+		await get_tree().process_frame
+	return closest
 
 
 func _sample(sk: Skeleton3D) -> void:
