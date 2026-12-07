@@ -27,6 +27,7 @@ var _port_edit: LineEdit
 var _ip_edit: LineEdit
 var _mic_option: OptionButton
 var _ptt_check: CheckButton
+var _emote_cam_check: CheckButton # S20: auto front camera while emoting, default off
 var _log_check: CheckButton # host-only playtest recording, default off
 var _mic_bar: ProgressBar
 # FIX(S18, Claude): user asked for separate game / player-voice / mic volume settings.
@@ -205,6 +206,8 @@ func _load_settings() -> void:
 	VillagerSkins.local = skin
 	VoiceManager.push_to_talk = cfg.get_value("voice", "push_to_talk", true)
 	_ptt_check.button_pressed = VoiceManager.push_to_talk
+	EmoteCamera.auto_on_emote = cfg.get_value("emotes", "auto_front_camera", false)
+	_emote_cam_check.set_pressed_no_signal(EmoteCamera.auto_on_emote)
 	for kind: StringName in _volume_sliders:
 		var v := float(cfg.get_value("audio", String(kind) + "_volume", 1.0))
 		AudioDirector.set_volume(kind, v)
@@ -229,6 +232,7 @@ func _save_settings() -> void:
 	cfg.set_value("player", "villager", _saved_skin)
 	cfg.set_value("debug", "playtest_log", PlaytestLog.enabled)
 	cfg.set_value("voice", "push_to_talk", VoiceManager.push_to_talk)
+	cfg.set_value("emotes", "auto_front_camera", EmoteCamera.auto_on_emote)
 	cfg.set_value("voice", "input_device", AudioServer.input_device)
 	for kind: StringName in _volume_sliders:
 		cfg.set_value("audio", String(kind) + "_volume", _volume_sliders[kind].value / 100.0)
@@ -344,6 +348,13 @@ func _build_ui() -> void:
 		VoiceManager.push_to_talk = on
 		_save_settings())
 	settings.add_child(_ptt_check)
+	_emote_cam_check = CheckButton.new()
+	_emote_cam_check.text = "Front camera while emoting (Z flips it any time)"
+	_emote_cam_check.tooltip_text = "Swing the camera round to see your face when you emote standing still."
+	_emote_cam_check.toggled.connect(func(on):
+		EmoteCamera.auto_on_emote = on
+		_save_settings())
+	settings.add_child(_emote_cam_check)
 	_mic_bar = ProgressBar.new()
 	_mic_bar.show_percentage = false
 	_mic_bar.custom_minimum_size = Vector2(0, 14)

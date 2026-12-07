@@ -8,7 +8,7 @@ const SYSTEMS := [&"main", &"match", &"chickens", &"bots", &"interact", &"specta
 	&"firestorm", &"counterplay", &"scoring", &"hud"]
 const ACTIONS := [&"move_forward", &"move_back", &"move_left", &"move_right", &"jump", &"sprint",
 	&"crouch", &"interact", &"drop", &"primary", &"ability_1", &"ability_2", &"push_to_talk",
-	&"scoreboard", &"debug", &"menu"]
+	&"scoreboard", &"debug", &"menu", &"emote", &"emote_camera"]
 
 var _fails := 0
 var _events: Array[String] = []

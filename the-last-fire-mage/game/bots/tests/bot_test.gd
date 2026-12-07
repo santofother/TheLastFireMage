@@ -32,6 +32,12 @@ func _run() -> void:
 		if intent.sprint: seen["sprint"] = true
 	_check(seen.size() == 4, "brain exercises jump/interact/primary/sprint")
 	await get_tree().create_timer(2.0).timeout
+	# FIX(S20, Claude): the client now needs more than 2 s to boot and join, so the host's window started
+	# before the client existed (fails on main too). Both peers wait until everyone is present first.
+	var expected := int(NetworkManager.args.get("bot-test-count", 4)) + 2
+	var join_deadline := Time.get_ticks_msec() + 15000
+	while Players.all().size() < expected and Time.get_ticks_msec() < join_deadline:
+		await get_tree().create_timer(0.1).timeout
 	var duration := float(NetworkManager.args.get("bot-test-seconds", 3))
 	var until := Time.get_ticks_msec() + int(duration * 1000)
 	while Time.get_ticks_msec() < until:
