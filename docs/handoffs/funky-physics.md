@@ -1,6 +1,6 @@
 # funky-physics — Playable docks lobby + grab/throw/ragdoll physics
 Agent: Claude Opus 5.5 · effort high · branch `funky-physics` (user-directed, no card)
-Result: DONE on branch, awaiting the user's playtest before merging to main
+Result: DONE, merged to main (user approved 2026-12-07)
 
 ## What exists now
 - `game/lobby/`: `LobbyWorld` (pier spawns, host stall, wardrobe stall + guidebook, trampoline, props, fish,
@@ -17,7 +17,7 @@ Result: DONE on branch, awaiting the user's playtest before merging to main
 
 ## How to test
 - Headless: `tools/tests/funky_test.sh` → `[TEST] FUNKY PASSED`; `tools/tests/lobby_test.sh` → `LOBBY TEST PASSED`.
-  Full suite 35/35 green on 2026-12-07.
+  Full suite 34/34 green on 2026-12-07.
 - Manual: host + join on two machines; grab/throw each other on the pier, hit the trampoline and fish,
   kick crates, open the wardrobe + book, host starts from the stall and from Esc. Check ragdolls look sane.
 

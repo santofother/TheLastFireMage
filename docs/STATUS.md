@@ -33,7 +33,7 @@ session: reason) · DONE (on main, date) · BLOCKED (reason)
 | S19 | Old man villager (third selectable skin) | 4 | DONE (2026-11-22) | s19-old-man |
 | S19b | Auntie villager (fourth selectable skin) | 4 | DONE (2026-11-22) | s19-auntie |
 | S19c | Chicken carrier villager (fifth selectable skin) | 4 | DONE (2026-11-22) | s19-chicken-carrier |
-| FP | Funky physics + playable docks lobby | 4 | TEST (2026-12-07, user playtest before merge) | funky-physics |
+| FP | Funky physics + playable docks lobby | 4 | DONE (2026-12-07) | funky-physics |
 | P1 | Playtest 1 (user + friends) | — | TODO | after wave 3 |
 | S17 | Playtest triage + next plan | — | TODO | after P1 |
 
