@@ -39,7 +39,7 @@ session: reason) · DONE (on main, date) · BLOCKED (reason)
 | S17 | Playtest triage + next plan | — | DONE (2026-12-07) | s17-plan; P1 fixes + S21–S23 cards |
 | S21 | Whole ideas backlog in one session (I01–I30, parkour v2) | 4 | DONE (2026-12-07) | s21-backlog; S21b leftovers in the handoff |
 | S21b | S21 leftovers: setting presets, death ragdoll, wells + two-person tub | 4 | DONE (2026-12-08) | s21-backlog; handoff `docs/handoffs/S21b.md` |
-| S22 | Art pipeline (concept art, style sheet, house kit, VFX) | 5 | REVIEW (waiting for user testing before landing) | s22-art (worktree `.claude/worktrees/s22`); handoff `docs/handoffs/S22.md` |
+| S22 | Art pipeline (concept art, style sheet, house kit, VFX) | 5 | DONE 2026-12-08 | s22-art (worktree `.claude/worktrees/s22`); handoff `docs/handoffs/S22.md` |
 | S23 | Release prep (Steam app id, store page, signing) | 6 | TODO | after S21; needs the user's accounts |
 
 ## Merge log
