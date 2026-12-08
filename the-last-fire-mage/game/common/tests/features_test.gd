@@ -6,7 +6,7 @@ extends Node
 ## With `--features-off` the runner turns every toggle off and each check expects the feature to do nothing.
 ## The "on" run also picks `--setting=modifier=low_gravity`. Phase 3: voice reach + listener mult units, Mage extras
 ## Ember Ears (I05) and creepy broadcast (I25) before the villagers die, seagull view (I07) after the host dies.
-## Later phases add their checks here.
+## Phase 4: disguise (I23), ember mark (I24), fire rune (I14), flare (I15). Later phases add their checks here.
 ## NET: host = server; bots are idle (this test drives them).
 
 var _fails := 0
@@ -57,6 +57,7 @@ func _run() -> void:
 	await _ticks(10)
 	await _phase2()
 	await _phase3_mage()
+	await _phase4()
 	await _phase1()
 	await _phase3_dead()
 	print("[TEST] FEATURES %s (%d failures)" % ["PASSED" if _fails == 0 else "FAILED", _fails])
@@ -283,7 +284,65 @@ func _phase3_mage() -> void:
 	await _ticks(4)
 	_expect(ab.broadcast_left > 0.0 and ab.extra_state(&"creepy_broadcast") == "USED" and hud.voice_reach.broadcast_text != "",
 		ab.broadcast_left <= 0.0 and hud.voice_reach.broadcast_text == "", "creepy broadcast (%s)" % hud.voice_reach.broadcast_text)
-	_check(ab.extra_state(&"disguise") == "SOON", "unbuilt extras show SOON on the HUD")
+	_check(ab.extra_state(&"disguise") in ["READY", "OFF"], "disguise shows on the HUD: %s" % ab.extra_state(&"disguise"))
+
+
+func _phase4() -> void:
+	var ab := _mage.get_ability(&"MageAbilities") as MageAbilities
+	var cds: Dictionary = ab.get(&"_cooldowns")
+	var aim := -_mage.global_basis.z
+	var mv := _mage.get_node("MageVisual") as Node3D
+	var vv := _mage.get_node("VillagerVisual") as Node3D
+	# I23 disguise, ended by a knife swing.
+	ab.call(&"_rpc_request", &"disguise", aim)
+	await _ticks(3)
+	_expect(ab.disguise_left > 0.0 and not mv.visible and vv.visible, ab.disguise_left <= 0.0 and mv.visible and not vv.visible,
+		"disguise shows the villager model")
+	cds[&"knife"] = 0.0
+	ab.call(&"_rpc_request", &"knife", aim)
+	await _ticks(3)
+	_check(ab.disguise_left <= 0.0 and mv.visible and not vv.visible, "attacking ends the disguise")
+	# I24 ember mark: knife a villager standing right in front.
+	var v := _bots[2]
+	v.teleport(_mage.global_position + Vector3(aim.x, 0, aim.z).normalized() * 0.9)
+	await _ticks(8)
+	cds[&"knife"] = 0.0
+	ab.call(&"_rpc_request", &"knife", aim)
+	await _ticks(4)
+	_expect(v.has_node(^"EmberTrail"), not v.has_node(^"EmberTrail"), "ember mark on a hit villager (hp %.0f)" % v.health.hp)
+	v.health.hp = v.health.max_hp
+	v.teleport(_mage.global_position - Vector3(aim.x, 0, aim.z).normalized() * 8.0) # clear of the runes below
+	await _ticks(6)
+	# I14 fire rune: three placed, two stay; a villager stepping on one is slowed and burned.
+	var live_runes := func() -> Array:
+		return get_tree().get_nodes_in_group("mage_runes").filter(func(r: Node) -> bool: return not r.is_queued_for_deletion())
+	cds[&"fire_rune"] = 0.0
+	ab.call(&"_rpc_request", &"fire_rune", aim)
+	await _ticks(2)
+	cds[&"fire_rune"] = 0.0
+	ab.call(&"_rpc_request", &"fire_rune", aim)
+	await _ticks(2)
+	_expect(live_runes.call().size() == 1, live_runes.call().is_empty(), "a rune on the same spot replaces the old one")
+	for side in [Vector3(3, 0, 0), Vector3(-3, 0, 0)]:
+		_mage.teleport(_mage.global_position + side)
+		await _ticks(4)
+		cds[&"fire_rune"] = 0.0
+		ab.call(&"_rpc_request", &"fire_rune", aim)
+		await _ticks(2)
+	var runes: Array = live_runes.call()
+	_expect(runes.size() == 2, runes.is_empty(), "runes placed, max 2 (%d)" % runes.size())
+	if not runes.is_empty():
+		var hp := v.health.hp
+		v.teleport((runes[-1] as Node3D).global_position + Vector3.UP * 0.1)
+		await _ticks(10)
+		_check(v.health.hp < hp and v.speed_multiplier() < 1.0, "rune burns and slows (%.0f -> %.0f, x%.2f)" % [hp, v.health.hp, v.speed_multiplier()])
+	# I15 flare: a villager 6 m ahead glows on the Mage's screen.
+	v.teleport(_mage.global_position + Vector3(aim.x, 0, aim.z).normalized() * 6.0)
+	await _ticks(6)
+	ab.call(&"_rpc_request", &"flare", aim)
+	await _ticks(3)
+	_expect(ab.last_flare_ids.has(v.peer_id) and v.has_node(^"FlareGlow"), ab.last_flare_ids.is_empty(), "flare lights up villagers")
+	v.health.hp = v.health.max_hp
 
 
 func _phase3_dead() -> void:

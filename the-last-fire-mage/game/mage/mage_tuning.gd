@@ -35,3 +35,35 @@ extends Tuning
 @export var ember_ears_mult := 2.5
 ## TUNE: I25 creepy broadcast: seconds the Mage's voice reaches everyone (one charge per round).
 @export var broadcast_time := 10.0
+## TUNE: I23 disguise: seconds between uses.
+@export var disguise_cooldown := 45.0
+## TUNE: I23 disguise: seconds it lasts (attacking ends it early).
+@export var disguise_time := 8.0
+## TUNE: I23 disguise: villager model scale while disguised (the Mage stays ~1.4 m tall, a giveaway).
+@export var disguise_scale := 1.4
+## TUNE: I24 ember mark: seconds a hit villager trails embers.
+@export var ember_mark_time := 10.0
+## TUNE: I24 ember mark: power tier (as the HUD counts) it unlocks at.
+@export var ember_mark_tier := 3
+## TUNE: I14 rune: seconds between placing runes.
+@export var rune_cooldown := 6.0
+## TUNE: I14 rune: most runes one Mage has down (placing another removes the oldest).
+@export var rune_max := 2
+## TUNE: I14 rune: m from the rune centre that triggers it.
+@export var rune_radius := 0.9
+## TUNE: I14 rune: m in front of the Mage it is placed.
+@export var rune_place_distance := 1.5
+## TUNE: I14 rune: speed multiplier on the villager who steps on it...
+@export var rune_slow := 0.5
+## TUNE: ...for this many seconds...
+@export var rune_slow_time := 2.5
+## TUNE: ...plus this burn damage (hp).
+@export var rune_damage := 15.0
+## TUNE: I15 flare: seconds between flares.
+@export var flare_cooldown := 30.0
+## TUNE: I15 flare: m in front of the Mage it bursts.
+@export var flare_distance := 6.0
+## TUNE: I15 flare: villagers within this many m of the burst glow through walls...
+@export var flare_radius := 8.0
+## TUNE: ...for this many seconds (on the Mage's screen).
+@export var flare_time := 3.0

@@ -400,6 +400,10 @@ def recipes():
                                     gain(tone(110.0, 1.0, "sine", vib=0.5), 0.3)),
         "mage_broadcast": lambda r: mix(gain(tone(73.4, 2.0, "saw", vib=0.4, vib_rate=2.0), 0.3),
                                         gain(chime([146.8, 207.7], 2.0, 1.2), 0.5)),
+        # S21 phase 4
+        "disguise_puff": lambda r: gain(sweep_noise(0.5, r, 4000.0, 800.0, 0.01, 1.8), 0.7),
+        "rune_trigger": lambda r: mix(gain(crackle(0.8, r, 60.0), 0.8), gain(burst(0.4, r, 1500.0, 0.003, 2.0), 0.8)),
+        "flare_pop": lambda r: mix(gain(burst(0.15, r, 5000.0, 0.001, 3.0), 0.8), gain(sweep_noise(1.2, r, 2500.0, 400.0, 0.02, 1.5), 0.6)),
     }
 
 

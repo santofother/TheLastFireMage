@@ -3,7 +3,10 @@
 ## S21 Mage extras (keys 1-5, `PlayerInput.extra_pressed`): `EXTRAS` (id -> [key, min tier shown on the HUD, setting]),
 ## `extra_state(id) -> String` (HUD), `ears_left` / `broadcast_left` (every peer). Server checks setting, tier,
 ## cooldown and charges. Built so far: I05 ember_ears (owner hears further via VoiceManager.set_listener_range_mult),
-## I25 creepy_broadcast (owner's voice group SpectatorManager.GROUP_BROADCAST = heard everywhere, one charge).
+## I25 creepy_broadcast (owner's voice group SpectatorManager.GROUP_BROADCAST = heard everywhere, one charge),
+## I23 disguise (`disguise_left`, villager model on every peer, knife/ignite/wave end it), I14 fire_rune (`MageRune`
+## nodes, server triggers them: `request_slow` + burn), I15 flare (`last_flare_ids`; `FlareGlow` on the Mage's own
+## screen), I24 ember mark (passive, `EmberTrail` on a hit villager, setting `ember_mark`).
 class_name MageAbilities
 extends Node3D
 
@@ -23,7 +26,13 @@ const EXTRAS := {
 	&"creepy_broadcast": [5, 1, &"creepy_broadcast"],
 }
 ## Extras that exist in this build (the rest show as "soon" and are refused).
-const BUILT_EXTRAS: Array[StringName] = [&"ember_ears", &"creepy_broadcast"]
+const BUILT_EXTRAS: Array[StringName] = [&"ember_ears", &"disguise", &"fire_rune", &"flare", &"creepy_broadcast"]
+## Seconds of disguise left. Every peer.
+var disguise_left := 0.0
+## Peer ids the last flare lit up. Every peer.
+var last_flare_ids: Array = []
+var _runes: Array[String] = [] # every peer: ids of this Mage's runes, oldest first
+var _rune_seq := 0 # server
 ## Seconds of Ember Ears left. Every peer.
 var ears_left := 0.0
 ## Seconds of creepy broadcast left. Every peer.
@@ -101,6 +110,8 @@ func _rpc_request(ability: StringName, aim: Vector3) -> void:
 	if EXTRAS.has(ability):
 		_server_extra(ability, aim)
 		return
+	if disguise_left > 0.0 and ability != &"locate":
+		Net.broadcast(self, &"_rpc_end_disguise", []) # I23: attacking ends it
 	var cooldown := tuning.knife_cooldown
 	if ability == &"ignite":
 		cooldown = tuning.ignite_cooldown
@@ -125,6 +136,10 @@ func _rpc_cast(ability: StringName, cooldown: float, duration: float) -> void:
 	elif ability == &"ember_ears":
 		ears_left = duration
 		_apply_ears(true)
+	elif ability == &"disguise":
+		disguise_left = duration
+		_apply_disguise(true)
+		Sfx.play_3d(&"disguise_puff", _player.global_position + Vector3.UP, &"SFX", 15.0)
 	elif ability == &"creepy_broadcast":
 		broadcast_left = duration
 		_apply_broadcast(true)
@@ -168,6 +183,10 @@ func _attack(ability: StringName, aim: Vector3) -> void:
 		# FIX(S14, Codex): Boost player hits and keep chicken damage on the shared path.
 		var hit_damage := tuning.wave_player_damage * power if wave and target is Player else damage
 		health.apply_damage(hit_damage, _player.peer_id, ability)
+		# I24 (S21): from tier 3 a hit villager trails embers.
+		if target is Player and target.role == Enums.Role.VILLAGER and GameSettings.enabled(&"ember_mark") \
+				and _power_tier + 1 >= tuning.ember_mark_tier:
+			Net.broadcast(self, &"_rpc_ember", [target.get_path(), tuning.ember_mark_time])
 		if wave and target is Player:
 			target.apply_knockback((aim + Vector3.UP * 0.25).normalized() * tuning.wave_knockback * power)
 		Net.broadcast(self, &"_rpc_hit", [target.get_path(), point])
@@ -273,7 +292,7 @@ func extra_state(id: StringName) -> String:
 
 
 ## NET: server only, after `_rpc_request` validated sender, control, cooldown and aim.
-func _server_extra(id: StringName, _aim: Vector3) -> void:
+func _server_extra(id: StringName, aim: Vector3) -> void:
 	var def: Array = EXTRAS[id]
 	if id not in BUILT_EXTRAS or not GameSettings.enabled(def[2]) or _power_tier + 1 < int(def[1]):
 		return
@@ -286,6 +305,28 @@ func _server_extra(id: StringName, _aim: Vector3) -> void:
 			Net.broadcast(self, &"_rpc_cast", [id, tuning.ember_ears_cooldown, tuning.ember_ears_time])
 		&"creepy_broadcast":
 			Net.broadcast(self, &"_rpc_cast", [id, 1.0, tuning.broadcast_time])
+		&"disguise":
+			Net.broadcast(self, &"_rpc_cast", [id, tuning.disguise_cooldown, tuning.disguise_time])
+		&"fire_rune":
+			_rune_seq += 1
+			var rid := "Rune%d_%d" % [_player.peer_id, _rune_seq]
+			var spot := _ground_point(_flat_ahead(aim, tuning.rune_place_distance))
+			for old_id in _runes.duplicate(): # WHY: runes don't stack; a new one replaces any of ours too close to it
+				var near := _rune_node(old_id)
+				if near and near.global_position.distance_to(spot) < tuning.rune_radius * 2.0:
+					Net.broadcast(self, &"_rpc_rune_gone", [old_id, false])
+			if _runes.size() >= tuning.rune_max:
+				Net.broadcast(self, &"_rpc_rune_gone", [_runes[0], false])
+			Net.broadcast(self, &"_rpc_rune", [rid, spot])
+			Net.broadcast(self, &"_rpc_cast", [id, tuning.rune_cooldown, 0.0])
+		&"flare":
+			var center := _flat_ahead(aim, tuning.flare_distance)
+			var ids: Array = []
+			for node in Players.alive_with_role(Enums.Role.VILLAGER):
+				if (node as Node3D).global_position.distance_to(center) <= tuning.flare_radius:
+					ids.append(node.peer_id)
+			Net.broadcast(self, &"_rpc_cast", [id, tuning.flare_cooldown, tuning.flare_time])
+			Net.broadcast(self, &"_rpc_flare", [center, ids, tuning.flare_time])
 	print("[Mage] extra %s by %d" % [id, _player.peer_id])
 
 
@@ -304,6 +345,12 @@ func _tick_extras(delta: float) -> void:
 		broadcast_left -= delta
 		if broadcast_left <= 0.0:
 			_apply_broadcast(false)
+	if disguise_left > 0.0:
+		disguise_left -= delta
+		if disguise_left <= 0.0:
+			_apply_disguise(false)
+	if Net.is_server(self) and not _runes.is_empty():
+		_check_runes()
 
 
 ## True on the peer whose human plays this mage (bots and other peers: false).
@@ -328,6 +375,129 @@ func _exit_tree() -> void:
 		_apply_ears(false)
 	if broadcast_left > 0.0:
 		_apply_broadcast(false)
+	if disguise_left > 0.0:
+		_apply_disguise(false)
+	for rid in _runes:
+		var r := _rune_node(rid)
+		if r:
+			r.queue_free()
+	_runes.clear()
+
+
+## I23: every peer swaps the Mage's look for the (scaled-up) villager model.
+func _apply_disguise(on: bool) -> void:
+	var mv := _player.get_node_or_null(^"MageVisual") as Node3D
+	var vv := _player.get_node_or_null(^"VillagerVisual") as Node3D
+	if mv:
+		mv.visible = not on
+	if vv:
+		vv.visible = on
+		vv.scale = Vector3.ONE * (tuning.disguise_scale if on else 1.0)
+	if power_look:
+		power_look.hidden_by_disguise = on
+		power_look.refresh()
+
+
+@rpc("any_peer", "call_local", "reliable")
+func _rpc_end_disguise() -> void:
+	if Net.from_server(self) and disguise_left > 0.0:
+		disguise_left = 0.0
+		_apply_disguise(false)
+
+
+func _flat_ahead(aim: Vector3, distance: float) -> Vector3:
+	var flat := Vector3(aim.x, 0.0, aim.z)
+	flat = flat.normalized() if flat.length() > 0.01 else -_player.global_basis.z
+	return _player.global_position + flat * distance
+
+
+## Floor under `p` (or `p` itself if nothing is below within 3 m).
+func _ground_point(p: Vector3) -> Vector3:
+	var ray := PhysicsRayQueryParameters3D.create(p + Vector3.UP * 1.5, p + Vector3.DOWN * 3.0, 1 | 16, [_player.get_rid()])
+	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+	return hit.position if not hit.is_empty() else p
+
+
+func _rune_node(rid: String) -> MageRune:
+	for r in get_tree().get_nodes_in_group(&"mage_runes"):
+		if (r as MageRune).rune_id == rid and not r.is_queued_for_deletion():
+			return r
+	return null
+
+
+@rpc("any_peer", "call_local", "reliable")
+func _rpc_rune(rid: String, pos: Vector3) -> void:
+	if not Net.from_server(self):
+		return
+	var r := MageRune.new()
+	r.name = rid
+	r.rune_id = rid
+	r.owner_id = _player.peer_id
+	var main := GameEvents.system(&"main") as Node
+	(main if main else get_tree().current_scene).add_child(r)
+	r.global_position = pos
+	_runes.append(rid)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func _rpc_rune_gone(rid: String, triggered: bool) -> void:
+	if not Net.from_server(self):
+		return
+	var r := _rune_node(rid)
+	if r:
+		if triggered:
+			Sfx.play_3d(&"rune_trigger", r.global_position + Vector3.UP * 0.3, &"SFX", 25.0)
+		r.queue_free()
+	_runes.erase(rid)
+
+
+## NET: server. A living villager on a rune: slow + burn, rune gone.
+func _check_runes() -> void:
+	for rid in _runes.duplicate():
+		var r := _rune_node(rid)
+		if r == null:
+			continue
+		for node in Players.alive_with_role(Enums.Role.VILLAGER):
+			var v := node as Player
+			var d := v.global_position - r.global_position
+			if Vector2(d.x, d.z).length() <= tuning.rune_radius and absf(d.y) < 1.2:
+				var counter := GameEvents.system(&"counterplay") as CounterplayManager
+				if counter:
+					counter.request_slow(v, tuning.rune_slow, tuning.rune_slow_time)
+				v.health.apply_damage(tuning.rune_damage * clampf(power_multiplier, 0.1, 10.0), _player.peer_id, &"rune")
+				print("[Mage] rune %s caught %d" % [rid, v.peer_id])
+				Net.broadcast(self, &"_rpc_rune_gone", [rid, true])
+				break
+
+
+@rpc("any_peer", "call_local", "reliable")
+func _rpc_flare(center: Vector3, ids: Array, seconds: float) -> void:
+	if not Net.from_server(self):
+		return
+	last_flare_ids = ids
+	Sfx.play_3d(&"flare_pop", center + Vector3.UP * 2.0, &"SFX", 50.0)
+	if DisplayServer.get_name() != "headless":
+		var light := OmniLight3D.new()
+		light.light_color = Color(1.0, 0.5, 0.2)
+		light.light_energy = 6.0
+		light.omni_range = tuning.flare_radius
+		get_tree().current_scene.add_child(light)
+		light.global_position = center + Vector3.UP * 2.5
+		get_tree().create_timer(0.6).timeout.connect(light.queue_free)
+	if not _player.is_multiplayer_authority():
+		return # only the Mage's own screen shows them through walls
+	for id in ids:
+		var v := Players.get_player(int(id)) as Player
+		if v:
+			FlareGlow.show_on(v, seconds, v.tuning.height if v.tuning else 1.0)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func _rpc_ember(target_path: NodePath, seconds: float) -> void:
+	if Net.from_server(self):
+		var target := get_node_or_null(target_path) as Node3D
+		if target:
+			EmberTrail.show_on(target, seconds)
 
 
 ## Seconds until an ability is ready; HUD countdown mirrors server-approved casts.

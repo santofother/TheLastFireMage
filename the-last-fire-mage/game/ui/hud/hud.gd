@@ -119,6 +119,7 @@ func _build() -> void:
 	_health_meter.anchor_bottom = .715
 	_health_meter.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_health_meter)
+	_label("Extras", Rect2(.035, .72, .7, .04), 16) # S21: Mage extras (keys 1-5) and the passive ember mark
 	_label("Power", Rect2(.035, .76, .42, .055), 20)
 	_meter = ProgressBar.new()
 	_meter.name = "PowerMeter"
@@ -446,12 +447,17 @@ func _refresh() -> void:
 		var left := float(abilities.call("cooldown_left", ability)) if abilities else 0.0
 		cooldowns.append("[%s] %s · %s" % [_key_names(binds[ability]), String(ability).replace("_", " ").capitalize(), "READY" if left <= 0 else "%.1fs" % left])
 	# S21: Mage extras (keys 1-5) the host left on.
+	var extras := PackedStringArray()
 	if abilities and abilities.has_method(&"extra_state"):
 		for extra: StringName in MageAbilities.EXTRAS:
 			var state := String(abilities.call(&"extra_state", extra))
 			if state != "OFF":
-				cooldowns.append("[%d] %s · %s" % [int(MageAbilities.EXTRAS[extra][0]), String(extra).capitalize(), state])
+				extras.append("[%d] %s · %s" % [int(MageAbilities.EXTRAS[extra][0]), String(extra).capitalize(), state])
+		if GameSettings.enabled(&"ember_mark"): # I24: passive, no key
+			var tier := int((abilities as MageAbilities).tuning.ember_mark_tier)
+			extras.append("Ember mark · %s" % ("ON" if int(abilities.get(&"_power_tier")) + 1 >= tier else "TIER %d" % tier))
 	_labels.Cooldowns.text = "   ".join(cooldowns)
+	_labels.Extras.text = "   ".join(extras)
 	_labels.Warning.text = _storm_text()
 	var feed := PackedStringArray()
 	for entry in _feed:

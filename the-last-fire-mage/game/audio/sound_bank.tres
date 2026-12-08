@@ -149,6 +149,9 @@
 [ext_resource type="AudioStream" path="res://assets/audio/placeholder/seagull_poop.wav" id="a146"]
 [ext_resource type="AudioStream" path="res://assets/audio/placeholder/ember_ears.wav" id="a147"]
 [ext_resource type="AudioStream" path="res://assets/audio/placeholder/mage_broadcast.wav" id="a148"]
+[ext_resource type="AudioStream" path="res://assets/audio/placeholder/disguise_puff.wav" id="a149"]
+[ext_resource type="AudioStream" path="res://assets/audio/placeholder/rune_trigger.wav" id="a150"]
+[ext_resource type="AudioStream" path="res://assets/audio/placeholder/flare_pop.wav" id="a151"]
 
 [sub_resource type="AudioStreamRandomizer" id="rand_step_villager"]
 random_pitch = 1.12
@@ -554,7 +557,10 @@ streams = {
 &"seagull_squawk": ExtResource("a145"),
 &"seagull_poop": ExtResource("a146"),
 &"ember_ears": ExtResource("a147"),
-&"mage_broadcast": ExtResource("a148")
+&"mage_broadcast": ExtResource("a148"),
+&"disguise_puff": ExtResource("a149"),
+&"rune_trigger": ExtResource("a150"),
+&"flare_pop": ExtResource("a151")
 }
 loops = PackedStringArray("ignite_loop", "mage_aura_loop", "dread_drone", "dread_heartbeat", "dread_strings", "dread_chase", "hunter_bed", "ghost_bed", "music_cheer", "music_dark", "music_drone", "storm_roar_loop", "storm_crackle_loop", "storm_wind_loop", "amb_ocean_loop", "amb_town_loop", "flame_crackle_loop", "mage_power_hum")
-placeholder_cues = PackedStringArray("mage_aura_loop", "dread_drone", "dread_strings", "dread_chase", "dread_spotted", "hunter_bed", "ghost_bed", "music_dark", "music_drone", "stinger_round_start", "stinger_victory", "stinger_defeat", "storm_roar_loop", "storm_stage_sweep", "storm_damage_tick", "amb_ocean_loop", "amb_town_loop", "mage_power_hum", "last_stand", "coop_lock", "chicken_bonk", "cannon_boom", "water_splash", "seagull_squawk", "seagull_poop", "ember_ears", "mage_broadcast")
+placeholder_cues = PackedStringArray("mage_aura_loop", "dread_drone", "dread_strings", "dread_chase", "dread_spotted", "hunter_bed", "ghost_bed", "music_dark", "music_drone", "stinger_round_start", "stinger_victory", "stinger_defeat", "storm_roar_loop", "storm_stage_sweep", "storm_damage_tick", "amb_ocean_loop", "amb_town_loop", "mage_power_hum", "last_stand", "coop_lock", "chicken_bonk", "cannon_boom", "water_splash", "seagull_squawk", "seagull_poop", "ember_ears", "mage_broadcast", "disguise_puff", "rune_trigger", "flare_pop")

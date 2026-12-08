@@ -78,3 +78,6 @@ the file is dropped in). Status: `placeholder`, `library`, `needs AI`, `final`.
 | `seagull_poop` | I07: a seagull's poop hits the Mage | in range (3D, 20 m) | SFX | no | placeholder (synth) | placeholder |
 | `ember_ears` | I05: the Mage uses Ember Ears | local (2D) | SFX | no | placeholder (synth) | placeholder |
 | `mage_broadcast` | I25: the Mage's creepy broadcast starts | everyone (2D) | SFX | no | placeholder (synth) | placeholder |
+| `disguise_puff` | I23: the Mage puts on / drops a disguise | in range (3D, 15 m) | SFX | no | placeholder (synth) | placeholder |
+| `rune_trigger` | I14: a villager steps on a fire rune | in range (3D, 25 m) | SFX | no | placeholder (synth) | placeholder |
+| `flare_pop` | I15: the Mage's flare bursts | in range (3D, 50 m) | SFX | no | placeholder (synth) | placeholder |

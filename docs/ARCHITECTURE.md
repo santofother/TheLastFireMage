@@ -252,6 +252,11 @@ S21 Mage extras (keys 1-5): `MageAbilities.EXTRAS` (id → [key, min tier as the
 `_rpc_request`; the server checks setting, tier, cooldown and charges. I05 `ember_ears` (`ears_left`; the human owner's
 `VoiceManager.set_listener_range_mult(ember_ears_mult)`), I25 `creepy_broadcast` (one charge per round, `broadcast_left`;
 the human owner's voice group `SpectatorManager.GROUP_BROADCAST`, heard everywhere; HUD banner via `VoiceReach`).
+I23 `disguise` (`disguise_left`; every peer hides MageVisual and shows VillagerVisual scaled `disguise_scale`; knife,
+ignite and fire wave end it via `_rpc_end_disguise`), I14 `fire_rune` (`MageRune` nodes under Main, group `mage_runes`,
+max `rune_max`, server `_check_runes`: `request_slow` + burn `rune_damage`), I15 `flare` (`last_flare_ids`; `FlareGlow`
+through walls on the Mage's own peer), I24 ember mark (passive from `ember_mark_tier`: `EmberTrail` on a villager the
+knife/wave hits, setting `ember_mark`). **GDD change approved (S17): power tiers unlock Mage extras.**
 
 ## Power
 `PowerManager`: server counts kills from `chicken_killed` / `player_died` (killer = any mage) into one shared
@@ -370,15 +375,6 @@ always hands it back with `player.camera.make_current()`: Z toggles it any time;
 ## Approved for S21 (head-engineer decisions, S17, 2026-12-07)
 S21 (`docs/sessions/S21-backlog-build.md`) builds these without asking again. Move each line into its system's
 section above when it lands. Idea ids (I01…) are from `docs/design/ideas-backlog.md`.
-- **Mage extras key layout:** 1 Ember Ears (I05) · 2 Disguise (I23) · 3 Fire-trap rune (I14, tier 2+) · 4 Flare
-  (I15, tier 3+) · 5 Creepy broadcast (I25, one charge per round). Ember mark (I24) is passive from tier 3. All
-  live in `MageAbilities` with server-checked cooldowns and tiers; the HUD lists them like the first four.
-  **GDD change approved:** power tiers also unlock Mage extras.
-- **Voice (core stays game-agnostic):** `_voice_packet(seq, data, codec, red, group, reach)`; `reach` 0 normal,
-  1 whisper (0.2× range), 2 shout (1.6× range), receivers scale the distance. Local hooks
-  `set_listener_range_mult(mult)` (Ember Ears) and a `muffle` preset for `set_speaker_effect` (I06). `voice_rules`
-  entries for: the last villager heard by `dead` at any distance (I13), last words 3 s global (I26), creepy
-  broadcast up to 10 s global (I25). Mixed builds can't meet (the join version check already refuses them).
 - **Win reason `&"escaped"` (I01):** the round ends when no villager is left on the island. VILLAGERS win if at
   least one escaped (or the timer runs out); MAGE wins if all died. Escaping is not dying: no power for the mage;
   escaped players spectate (their seagull/overhead choice) and score survival for the full round + escape bonus.
@@ -386,12 +382,6 @@ section above when it lands. Idea ids (I01…) are from `docs/design/ideas-backl
   from it) and re-rolls (max 64 tries) until the final ring holds at least one `boat_mooring` marker. Same public
   API plus `planned_rings() -> Array[Dictionary]` ({center, radius}). `request_delay(seconds, source_id)`
   (server) pauses the current shrink: 5 s per bucket, at most 15 s per stage.
-- **Spectators (I07):** the overhead glass layer stays. New `Seagull` body in `game/spectator/`, spawned by the
-  server (MultiplayerSpawner, owner authority, 20 Hz sync, seen by everyone). Dead players pick on death and switch
-  with H; the host can disable either mode. Effects only through `CounterplayManager.request_stun`. Voice group
-  stays `dead`.
-- **Late join / rejoin (I29):** joining during a round stays allowed (SPECTATOR until the next round, as
-  `_discover_players` does today). Party totals are keyed by display name so a returning player keeps theirs.
 - **New systems:** `game/objectives/` (`ObjectiveManager`, `Systems/Objectives`, `&"objectives"`: boat parts,
   moorings, buckets, coop, cannon; parts/buckets reuse `Carryable`), `game/modifiers/` (`RoundModifier` resources
   patch tuning at ROLE_REVEAL and undo at LOBBY), `game/events/` (`EventManager`, `&"events"`, new signal
