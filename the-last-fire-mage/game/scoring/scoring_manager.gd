@@ -9,6 +9,8 @@ extends Node
 ## GameEvents.score_changed(peer_id, total), party_ended(standings).
 ## CLI: `--party` (+ `--party-players=N`, default match min_players) starts a party once enough players joined.
 ## `standings` = Array of {peer_id:int, name:String, total:int} sorted best first (winner = index 0).
+## S21: `award_points(peer_id, points, why)` (server, bonus points such as the coop), `last_awards` (I11: Array of
+## {title, name, detail, peer_id} for the results screen, every peer), `crown` (I27 ChampionCrown child).
 
 ## True while a party (multi-round session) runs.
 var party_active := false
@@ -21,6 +23,12 @@ var round_index := 0
 ## Rounds in the current/last party (one per player at party start; 0 = no party yet). Any peer.
 var round_total := 0
 var tuning: ScoringTuning
+## I11 (S21): awards of the last finished round, every peer (empty until the server sends them).
+var last_awards: Array = []
+## I27 (S21): the champion's crown (local on every peer).
+var crown: ChampionCrown
+var _awards := Awards.new() # NET: server tallies
+var _scream_peak := 0.0 # this peer's own loudest mic level this round (I11 Loudest Scream)
 
 var _names: Dictionary = {}
 var _hunt_start_msec := -1
@@ -40,9 +48,25 @@ func _ready() -> void:
 	GameEvents.round_ended.connect(_on_round_ended)
 	NetworkManager.player_registered.connect(_on_registered)
 	NetworkManager.session_ended.connect(_on_session_ended)
+	GameEvents.player_damaged.connect(func(id: int, amount: float, _src: int, cause: StringName) -> void:
+		if Net.is_server(self) and _round_open and cause == &"fall":
+			_awards.on_fall(id, amount))
+	GameEvents.carry_changed.connect(func(id: int, kind: StringName) -> void:
+		if Net.is_server(self) and _round_open and kind == &"chicken":
+			_awards.on_chicken(id))
+	var funky := GameEvents.system(&"funky")
+	if funky and funky.has_signal(&"slapped"):
+		funky.connect(&"slapped", func(victim: int, _by: int) -> void:
+			if _round_open:
+				_awards.on_slapped(victim))
+	crown = ChampionCrown.new()
+	crown.name = "Crown"
+	add_child(crown)
 
 
 func _process(_delta: float) -> void:
+	if VoiceManager.local_speaking:
+		_scream_peak = maxf(_scream_peak, VoiceManager.mic_level)
 	if _party_autostarted or not NetworkManager.args.has("party") or not Net.is_server(self):
 		return
 	var match_system := _match()
@@ -52,6 +76,13 @@ func _process(_delta: float) -> void:
 	if Players.all().size() >= needed:
 		_party_autostarted = true
 		start_party()
+
+
+## NET: server. Bonus points outside the round tally (S21: the chicken coop). `why` is only logged.
+func award_points(peer_id: int, points: int, why: String) -> void:
+	if Net.is_server(self) and points != 0:
+		print("[Score] +%d %s for %d" % [points, why, peer_id])
+		_add(peer_id, points)
 
 
 ## Party total for a peer. Any peer.
@@ -100,6 +131,7 @@ func start_party(order: Array = []) -> void:
 		ids.shuffle()
 	mage_order = ids
 	round_index = 0
+	_awards.reset_party()
 	for p in Players.all():
 		_names[p.peer_id] = p.display_name
 		_set_total(p.peer_id, 0, true)
@@ -136,6 +168,9 @@ func _on_phase(phase: int, _duration: float) -> void:
 		_round_open = true
 		_hunt_start_msec = -1
 		_dead_at.clear()
+		_awards.reset_round()
+		_scream_peak = 0.0
+		last_awards = []
 	elif phase == Enums.Phase.LOBBY and party_active and Net.is_server(self):
 		_start_next_round.call_deferred()
 
@@ -151,11 +186,19 @@ func _on_player_died(id: int, killer: int, _cause: StringName) -> void:
 	if match_system.get_role(id) != Enums.Role.VILLAGER:
 		return
 	_dead_at[id] = _survived()
+	_awards.on_villager_death(id, killer != 0 and match_system.get_role(killer) == Enums.Role.MAGE)
 	if killer != 0 and match_system.get_role(killer) == Enums.Role.MAGE:
 		_add(killer, tuning.mage_per_kill)
 
 
 func _on_round_ended(winner: int, _reason: String) -> void:
+	# I11: every peer reports its own loudest mic level (trusted: it's just for fun).
+	if Net.is_server(self):
+		_rpc_scream(_scream_peak)
+		if _round_open and GameSettings.enabled(&"awards"):
+			get_tree().create_timer(AWARDS_DELAY).timeout.connect(_send_awards)
+	elif NetworkManager.is_in_session():
+		_rpc_scream.rpc_id(1, _scream_peak)
 	# WHY: the round can end inside the killing blow's own signal chain, before our player_died handler
 	# ran; settle next frame so that last kill / death time is counted.
 	if Net.is_server(self) and _round_open:
@@ -178,6 +221,34 @@ func _settle(winner: int, total_time: float) -> void:
 		if winner == Enums.Winner.VILLAGERS:
 			points += tuning.villager_win_bonus
 		_add(id, points)
+
+
+const AWARDS_DELAY := 1.0 ## s after round end, so every client's scream report is in
+
+
+func _send_awards() -> void:
+	var match_system := _match()
+	if match_system == null or match_system.phase != Enums.Phase.RESULTS:
+		return
+	var hp := {}
+	for p in Players.alive_with_role(Enums.Role.VILLAGER):
+		hp[p.peer_id] = p.health.hp
+	var names := _names.duplicate()
+	for p in Players.all():
+		names[p.peer_id] = p.display_name
+	Net.broadcast(self, &"_rpc_awards", [_awards.pick(names, hp)])
+
+
+@rpc("any_peer", "call_local", "reliable")
+func _rpc_scream(peak: float) -> void:
+	if Net.is_server(self):
+		_awards.on_scream(Net.sender_id(self), peak)
+
+
+@rpc("authority", "call_local", "reliable")
+func _rpc_awards(list: Array) -> void:
+	last_awards = list
+	print("[Score] awards ", list.map(func(a: Dictionary) -> String: return "%s=%s" % [a["title"], a["name"]]))
 
 
 ## Starts the next mage's round, skipping players who left; ends the party when none are left.

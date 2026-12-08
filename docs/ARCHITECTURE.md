@@ -176,6 +176,9 @@ from any phase (a running round is dropped with no winner, no `round_ended`).
 Uses Player hooks for spawning (`teleport` to `villager_spawn`/`mage_spawn`), freezing (`set_input_lock`),
 and `Health.revive()` / `invulnerable` for resets. Ends the round once every mage has died (any cause, including
 firestorm) or disconnected. The host lobby UI lives inside the match scene.
+S21 I13: `last_stand_id` (every peer) — when one villager is left (of at least two), `_rpc_last_stand(id)`: server speed
+modifier `&"last_stand"` (1 + `last_stand_speed_bonus`), that player's peer joins voice group `last_stand`, stinger;
+cleared at ROLE_REVEAL/LOBBY.
 
 ## Map
 Map scene root: Node3D with static geometry on layer 1, a baked `NavigationRegion3D` (chickens), no
@@ -190,6 +193,9 @@ water, so nobody falls through the sea; `map_test` probes a 2 m grid over the to
 `ChickenManager` spawns `chicken.tscn` (`class_name Chicken`, layer 3, group `chickens`) via its own
 spawner, server-simulated. Chickens have a `Health`; on death they emit `chicken_killed` and the server
 frees them. Synced `carrier_id` and `is_hidden`. They implement **Carryable** (below).
+S21 I03: `ChickenCoop` (`game/chicken/chicken_coop.tscn`, group `chicken_coop`, placed in `town.tscn`): a villager carrying a
+chicken locks it in (hidden + invulnerable for the round) for `ScoringTuning.coop_points`. A thrown chicken that reaches
+a living Mage stuns it through `CounterplayManager.request_stun` (source = thrower, `ChickenTuning.throw_stun`).
 
 ## Interact
 `Interactable` (Area3D on layer 4, child of any usable object): `prompt`, `kind`, `max_distance`,
@@ -223,7 +229,8 @@ once S12 provides it.
 players outside the zone (`apply_damage(..., 0, &"firestorm")`), drains mages below `required_power()`
 (`mage_damage_per_second`, 10 HP/s, `apply_damage(..., 0, &"firestorm")`; no instant kill). Rings: `ring_count()`
 nested random circles, ring 1 ≈ 80 % of `map_area`, the last ≈ 30 % (`ring_fraction(k)`). `is_inside(pos)`,
-`zone_center`, `zone_radius`, `final_zone_center/radius`. Villagers lost to `firestorm`/`fall`/`bled_out` feed
+`zone_center`, `zone_radius`, `final_zone_center/radius`; S21: `next_ring()` ({center, radius} the zone closes to) and
+`seconds_until_fire(pos)` (I30 storm compass); host setting `storm_on` off = no storm at all. Villagers lost to `firestorm`/`fall`/`bled_out` feed
 mage power (PowerManager).
 
 ## Counterplay
@@ -240,11 +247,17 @@ top-down camera with a vision radius; `exit_spectator()` gives the view back. Do
 `ScoringManager`: server tallies from `player_died`, `round_ended`, `phase_changed`; fires `score_changed`;
 party mode calls `MatchManager.start_round(next_mage)` after RESULTS and fires `party_ended`. S17: `round_index` /
 `round_total` are synced to every peer, `is_last_round()`, server `end_party()` (host END GAME).
+S21: server `award_points(peer_id, points, why)` (bonus points, e.g. the coop); I11 `last_awards` (every peer, sent with
+`_rpc_awards` 1 s after `round_ended`; clients report their own loudest mic peak with `_rpc_scream`); I27 `crown`
+(`ChampionCrown`, local on every peer: the strict party leader wears a crown from HEAD_START to LOBBY).
 
 ## UI
 `Hud` (`game/ui/hud/`): reads only GameEvents + public vars through `GameEvents.system(...)`; never
 changes game state. Menu (`game/ui/menu/`, head engineer) owns Esc and the mouse capture.
 Exception (S17): `RoundEndPanel` (`Hud.round_end`) shows the results countdown and final standings with buttons.
+S21 HUD children: `compass` (`StormCompass`, I30), `juice` (`Juice`, I17 local pulse/kick/hit-stop), `awards_text()` under the
+results, last-stand banner. I17's stun ragdoll is server-side in `FunkyManager` (`player_stunned` → `flop`); FunkyManager also
+emits `slapped(victim_id, slapper_id)` on the server. I12 `MagePowerLook` is a child of `MageAbilities` (`power_look`).
 Host buttons call the server functions directly (the host is the server): `MatchManager.skip_results()` /
 `end_game()`, `LobbyWorld.request_start()` (PLAY AGAIN); LEAVE calls `NetworkManager.leave()`. It frees the
 mouse while shown and re-captures it after. The Esc menu also has END GAME for the host during a round.
@@ -257,9 +270,13 @@ Receivers reorder by `seq`, rebuild single losses from `red`, conceal the rest, 
 (60..250 ms) from measured arrival jitter. Loudness tuning (MIC_GAIN 12, full through 10.8 m, silent at 50 m,
 `max_distance = 0`) is a contract.
 Game hooks: `register_speaker(peer_id, player, node)`, `listener` (set by Player),
-`set_speaker_effect(peer_id, preset, strength)` (presets `mage deep distort cave none`; unused since the user removed the mage voice effect, 2026-11-13),
+`set_speaker_effect(peer_id, preset, strength)` (presets `mage deep distort cave muffle none`; `muffle` = low-pass 700 Hz −6 dB,
+used by `HideMuffle` for I06; the mage preset is unused since the user removed the mage voice effect, 2026-11-13),
 `set_voice_group(peer_id, group)` for the LOCAL peer (`alive`/`dead`; S11 SpectatorManager calls it) with the
 data-driven `voice_rules` table (`set_voice_rule`). The game calls them; `core/` knows nothing about mages or death.
+S21 game groups (registered by `SpectatorManager.register_voice_rules()` on every peer; each peer sets its OWN group and
+it travels in its packets): `last_words` (I26, 3 s after dying: heard by everyone at any distance), `last_stand` (I13:
+the last villager, heard by `dead` at any distance).
 
 ## Bots
 `--bot` (client) or `--bots=N` (host) handled by `BotManager`. A `BotBrain` implements

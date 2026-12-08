@@ -12,6 +12,8 @@ var _cooldowns := {&"knife": 0.0, &"ignite": 0.0, &"fire_wave": 0.0, &"locate": 
 var _ignite_left := 0.0
 var _power_tier := 0
 var _flame: MeshInstance3D
+## I12 (S21): tier visuals (sparks, footprints, trail, shimmer).
+var power_look: MagePowerLook
 ## Positions from the latest Locate this owner received (tests and debug read it).
 var last_locator_points := PackedVector3Array()
 
@@ -20,6 +22,10 @@ func _ready() -> void:
 	tuning = Tuning.load_tuning("res://game/mage/tuning_mage_combat.tres", "mage_combat") as MageCombatTuning
 	GameEvents.power_changed.connect(_on_power_changed)
 	_flame = $Flame
+	# I12 (S21): power tier look, on every peer (headless too, so tests can read it).
+	power_look = MagePowerLook.new()
+	power_look.name = "PowerLook"
+	add_child(power_look)
 	_request_snapshot.call_deferred()
 
 func _physics_process(delta: float) -> void:

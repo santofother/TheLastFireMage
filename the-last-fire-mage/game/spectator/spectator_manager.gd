@@ -66,7 +66,17 @@ func _enter_tree() -> void:
 	GameEvents.register_system(&"spectator", self)
 
 
+## Voice groups added by S21 (see register_voice_rules).
+const GROUP_LAST_WORDS := &"last_words"
+const GROUP_LAST_STAND := &"last_stand"
+const LAST_WORDS_TIME := 3.0 # TUNE (I26)
+## Seconds of I26 last words left (0 = normal dead voice). Local.
+var last_words_left := 0.0
+var _died_in_round := false
+
+
 func _ready() -> void:
+	register_voice_rules()
 	tuning = Tuning.load_tuning("res://game/spectator/tuning_spectator.tres", "spectator") as SpectatorTuning
 	set_process(false)
 	GameEvents.player_died.connect(_on_player_died)
@@ -96,6 +106,7 @@ func enter_spectator() -> void:
 	camera.make_current()
 	VoiceManager.listener = camera # WHY: dead players keep proximity voice, heard from where they watch
 	_set_voice_group(&"dead")
+	_start_last_words()
 	set_process(true)
 	print("[Spectator] enter peer=%d" % _own_peer)
 	spectating_changed.emit(true)
@@ -112,6 +123,7 @@ func exit_spectator() -> void:
 		VoiceManager.listener = me
 	elif is_instance_valid(_prev_listener):
 		VoiceManager.listener = _prev_listener
+	last_words_left = 0.0
 	_set_voice_group(&"alive")
 	_ghost.visible = false
 	_glass.visible = false
@@ -241,6 +253,10 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	if last_words_left > 0.0:
+		last_words_left -= delta
+		if last_words_left <= 0.0 and is_spectating:
+			_set_voice_group(&"dead")
 	if not is_spectating:
 		return
 	var dir := Input.get_vector(&"move_left", &"move_right", &"move_forward", &"move_back")
@@ -395,7 +411,28 @@ func _set_voice_group(group: StringName) -> void:
 func _on_player_died(peer_id: int, _killer: int, _cause: StringName) -> void:
 	var me := Players.local_player()
 	if me != null and me.peer_id == peer_id:
+		_died_in_round = true
 		enter_spectator()
+
+
+## I26 (S21): right after dying in a round, everyone hears you at any distance for LAST_WORDS_TIME s, then the
+## normal `dead` group. Local (the dying peer's own group travels with its voice packets).
+func _start_last_words() -> void:
+	var died := _died_in_round
+	_died_in_round = false
+	if not died or not GameSettings.enabled(&"last_words"):
+		return
+	_set_voice_group(GROUP_LAST_WORDS)
+	last_words_left = LAST_WORDS_TIME
+	print("[Spectator] last words")
+
+
+## Game voice groups (S21): registered once on every peer; core/ only sees names and numbers.
+static func register_voice_rules() -> void:
+	VoiceManager.set_voice_rule(GROUP_LAST_WORDS, &"alive", VoiceManager.RULE_GLOBAL)
+	VoiceManager.set_voice_rule(GROUP_LAST_WORDS, &"dead", VoiceManager.RULE_GLOBAL)
+	VoiceManager.set_voice_rule(GROUP_LAST_WORDS, GROUP_LAST_STAND, VoiceManager.RULE_GLOBAL)
+	VoiceManager.set_voice_rule(GROUP_LAST_STAND, &"dead", VoiceManager.RULE_GLOBAL)
 
 
 func _on_player_revived(peer_id: int) -> void:

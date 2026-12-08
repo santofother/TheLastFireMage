@@ -26,6 +26,9 @@ func _ready() -> void:
 	NetworkManager.peer_left.connect(_on_peer_left)
 	NetworkManager.session_ended.connect(_on_session_ended)
 	GameEvents.player_died.connect(_on_player_died)
+	var muffle := HideMuffle.new() # S21 (I06): local voice muffle for players hiding under cover
+	muffle.name = "HideMuffle"
+	add_child(muffle)
 
 
 func _physics_process(delta: float) -> void:

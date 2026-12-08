@@ -26,6 +26,7 @@ const KILL_Y := -20.0
 ## carrier's `carry_socket`.
 var carrier_id := 0
 ## True while inside a hide spot. Synced.
+var _thrown_by := 0 # NET: server. Thrower's peer id while flying from a throw (I03), else 0.
 var is_hidden := false:
 	set(v):
 		is_hidden = v
@@ -108,7 +109,9 @@ func _simulate(delta: float) -> void: # NET: server only
 			speed = tuning.flee_speed
 			_scared_left -= delta
 		State.AIR:
+			_check_throw_hit()
 			if is_on_floor() and velocity.y <= 0.0:
+				_thrown_by = 0
 				_go_idle()
 	var hv := Vector3.ZERO
 	if speed > 0.0:
@@ -338,6 +341,28 @@ func _on_died(killer_id: int, cause: StringName) -> void: # every peer (Health R
 		get_tree().create_timer(0.5).timeout.connect(queue_free)
 
 
+## I03 (S21), server: while flying from a throw, a chicken that reaches a living Mage stuns them
+## (CounterplayManager.request_stun, thrower = source) and stops counting as thrown.
+func _check_throw_hit() -> void:
+	if _thrown_by == 0 or not GameSettings.enabled(&"chicken_coop"):
+		return
+	for mage in Players.alive_with_role(Enums.Role.MAGE):
+		var to: Vector3 = mage.global_position - global_position
+		if absf(to.y + 0.7) < 1.1 and Vector2(to.x, to.z).length() < 0.85:
+			var counter := GameEvents.system(&"counterplay") as CounterplayManager
+			if counter:
+				var stunned := counter.request_stun(mage, tuning.throw_stun, _thrown_by)
+				print("[Chicken] %s hit mage %d (stun %.2f)" % [name, mage.peer_id, stunned])
+				Net.broadcast(self, &"_rpc_bonk", [mage.global_position + Vector3.UP * 1.2])
+			_thrown_by = 0
+			return
+
+
+@rpc("authority", "call_local", "unreliable", 1)
+func _rpc_bonk(pos: Vector3) -> void:
+	Sfx.play_3d(&"chicken_bonk", pos, &"SFX", 25.0)
+
+
 # ------------------------------------------------------------------ Carryable (S10 calls, server only)
 
 ## Carryable: can a player pick this up right now?
@@ -362,6 +387,8 @@ func on_picked_up(carrier: Node3D) -> void:
 
 ## Carryable, NET: server only. `impulse` = throw velocity (zero for a plain drop).
 func on_dropped(pos: Vector3, impulse: Vector3) -> void:
+	# I03 (S21): a thrown chicken remembers its thrower until it lands; hitting a Mage stuns it.
+	_thrown_by = carrier_id if impulse.length() > 2.0 else 0
 	carrier_id = 0
 	is_hidden = false
 	global_position = pos

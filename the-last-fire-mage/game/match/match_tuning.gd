@@ -14,3 +14,5 @@ extends Tuning
 @export var results_time := 10.0
 ## TUNE: lobby minimum; a round always requires at least one mage and one villager.
 @export var min_players := 2
+## I13 (S21): extra speed for the last villager alive (0.15 = +15 %). Host setting `last_stand_speed` scales it.
+@export var last_stand_speed_bonus := 0.15 # TUNE

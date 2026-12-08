@@ -68,3 +68,7 @@ the file is dropped in). Status: `placeholder`, `library`, `needs AI`, `final`.
 | `flame_crackle_loop` | torch / candles / lantern props (nearest 8) | in range (3D, 6 m) | SFX | yes | library: OGA fire crackling | library |
 | `ui_click` | menu button (for the menu card) | local (2D) | UI | no | library: Kenney Interface click x5 | library |
 | `ui_confirm` | menu confirm (for the menu card) | local (2D) | UI | no | library: Kenney Interface confirmation | library |
+| `mage_power_hum` | I12: Mage at power tier 3+ (louder at 4) | in range (3D, 18 m) | SFX | yes | placeholder (synth) | placeholder |
+| `last_stand` | I13: one villager left (stinger) | everyone (2D) | SFX | no | placeholder (synth) | placeholder |
+| `coop_lock` | I03: a chicken is locked in the coop | in range (3D, 20 m) | SFX | no | placeholder (synth) | placeholder |
+| `chicken_bonk` | I03: a thrown chicken hits the Mage | in range (3D, 25 m) | SFX | no | placeholder (synth) | placeholder |

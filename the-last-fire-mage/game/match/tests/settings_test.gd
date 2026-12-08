@@ -62,7 +62,11 @@ func _host() -> void:
 	# Panel: tabs and search.
 	var panel = _match.get(&"_settings_panel")
 	panel.select_tab("Villagers")
-	_check(Array(panel.visible_ids()) == ["health", "fall", "speed", "stamina"], "Villagers tab rows: %s" % [panel.visible_ids()])
+	var rows: Array = Array(panel.visible_ids())
+	var want: Array = GameSettings.all_defs().filter(func(d: Dictionary) -> bool: return d.tab == "Villagers") \
+			.map(func(d: Dictionary) -> String: return String(d.id))
+	_check(rows == want and rows.slice(0, 4) == ["health", "fall", "speed", "stamina"] and not rows.has("storm"),
+			"Villagers tab shows only its own rows, in order: %s" % [rows])
 	panel.set_search("STORM")
 	var found: Array = Array(panel.visible_ids())
 	_check(found.has("storm_on") and found.has("storm") and not found.has("speed"), "search filters across tabs: %s" % [found])

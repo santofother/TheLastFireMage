@@ -199,7 +199,7 @@ func unregister_speaker(peer_id: int) -> void:
 
 
 ## Game hook: set a speaker's voice effect. `preset` is a key of VoiceFx.PRESETS ("mage", "deep", "distort",
-## "cave", "none"); `strength` 0..1 scales it (0 = clean). Stays active across re-registration until cleared.
+## "cave", "muffle", "none"); `strength` 0..1 scales it (0 = clean). Stays active across re-registration until cleared.
 func set_speaker_effect(peer_id: int, preset: StringName, strength: float) -> void:
 	if preset == &"none" or strength <= 0.0:
 		_effects.erase(peer_id)

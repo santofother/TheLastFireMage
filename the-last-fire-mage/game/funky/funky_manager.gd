@@ -7,6 +7,13 @@ extends Node
 ## validates distance/state and answers through Player hooks (`flop`, `apply_knockback`) or prop impulses.
 ## Public API: `tuning`, `can_grab(who, target)` (every peer), `static grab_allowed(...)`,
 ## `server_slap(slapper, aim) -> {hit, pos}`, `request_kick(player, prop, impulse)`, `request_hit(player, other, vel)`.
+## S21: signal `slapped(victim_id, slapper_id)` (server, I11 awards); I17 juice: a stunned player goes limp
+## (server `flop` for the stun time, setting `juice`).
+
+## Server: a slap landed on a player (I11 "Most Slapped").
+signal slapped(victim_id: int, slapper_id: int)
+
+const JUICE_MAX_FLOP := 2.0 # TUNE: longest stun ragdoll (s)
 
 ## Log prefix: [Funky].
 var tuning: FunkyTuning
@@ -23,6 +30,17 @@ func _enter_tree() -> void:
 func _ready() -> void:
 	tuning = Tuning.load_tuning("res://game/funky/tuning_funky.tres", "funky") as FunkyTuning
 	NetworkManager.player_registered.connect(_on_player_registered)
+	GameEvents.player_stunned.connect(_on_stunned)
+
+
+## I17 (S21), server: stunned players ragdoll for the stun (cosmetic + they really are limp; the stun already
+## stops their controls).
+func _on_stunned(peer_id: int, seconds: float) -> void:
+	if not Net.is_server(self) or not GameSettings.enabled(&"juice") or seconds <= 0.0:
+		return
+	var p := Players.get_player(peer_id) as Player
+	if p and p.is_alive and p.carried_by_id == 0 and not p.is_flopping:
+		p.flop(minf(seconds, JUICE_MAX_FLOP), Vector3.ZERO)
 
 
 func _physics_process(_delta: float) -> void:
@@ -87,6 +105,7 @@ func server_slap(slapper: Player, aim: Vector3) -> Dictionary:
 		else:
 			best.flop(tuning.slap_flop, push * tuning.slap_push + Vector3.UP * tuning.slap_lift)
 		print("[Funky] %s slapped %s" % [slapper.name, best.name])
+		slapped.emit(best.peer_id, slapper.peer_id)
 		return {"hit": true, "pos": best.global_position + Vector3.UP * best.tuning.height * 0.8}
 	var prop := _nearest_prop(from + forward * 0.8, tuning.slap_range)
 	if prop:

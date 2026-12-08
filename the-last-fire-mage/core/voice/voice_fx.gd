@@ -3,7 +3,8 @@ extends RefCounted
 ## Public API (static): PRESETS, ensure_bus(peer_id), apply(bus_name, preset, strength), free_bus(bus_name).
 ## core/ knows nothing about mages: the game picks a preset name and a 0..1 strength.
 # TUNE: preset values are the effect at strength 1.0; strength 0 = clean voice (effects bypassed).
-## pitch: playback pitch factor (<1 = deeper), drive: distortion amount 0..1, reverb: wet 0..1, room: reverb size.
+## pitch: playback pitch factor (<1 = deeper), drive: distortion amount 0..1, reverb: wet 0..1, room: reverb size,
+## lowpass: cutoff Hz at strength 1 (0 = off), gain_db: volume change at strength 1 (S21: `muffle`, I06).
 
 const PRESETS := {
 	&"none": {"pitch": 1.0, "drive": 0.0, "reverb": 0.0, "room": 0.5},
@@ -11,10 +12,13 @@ const PRESETS := {
 	&"deep": {"pitch": 0.7, "drive": 0.0, "reverb": 0.0, "room": 0.5},
 	&"distort": {"pitch": 1.0, "drive": 0.7, "reverb": 0.0, "room": 0.5},
 	&"cave": {"pitch": 1.0, "drive": 0.0, "reverb": 0.6, "room": 0.9},
+	&"muffle": {"pitch": 1.0, "drive": 0.0, "reverb": 0.0, "room": 0.5, "lowpass": 700.0, "gain_db": -6.0},
 }
 const PITCH_IDX := 0
 const DIST_IDX := 1
 const REVERB_IDX := 2
+const LOWPASS_IDX := 3
+const GAIN_IDX := 4
 
 
 static func bus_name_for(peer_id: int) -> StringName:
@@ -40,7 +44,9 @@ static func ensure_bus(peer_id: int) -> StringName:
 	AudioServer.add_bus_effect(idx, pitch, PITCH_IDX)
 	AudioServer.add_bus_effect(idx, dist, DIST_IDX)
 	AudioServer.add_bus_effect(idx, rev, REVERB_IDX)
-	for e in 3:
+	AudioServer.add_bus_effect(idx, AudioEffectLowPassFilter.new(), LOWPASS_IDX)
+	AudioServer.add_bus_effect(idx, AudioEffectAmplify.new(), GAIN_IDX)
+	for e in 5:
 		AudioServer.set_bus_effect_enabled(idx, e, false)
 	return name
 
@@ -65,6 +71,15 @@ static func apply(bus: StringName, preset: StringName, strength: float) -> void:
 		var r := AudioServer.get_bus_effect(idx, REVERB_IDX) as AudioEffectReverb
 		r.wet = float(p["reverb"]) * s
 		r.room_size = float(p["room"])
+	var lowpass := float(p.get("lowpass", 0.0))
+	var lowpass_on := s > 0.0 and lowpass > 0.0
+	var gain_on := s > 0.0 and absf(float(p.get("gain_db", 0.0))) > 0.01
+	if lowpass_on:
+		(AudioServer.get_bus_effect(idx, LOWPASS_IDX) as AudioEffectLowPassFilter).cutoff_hz = lerpf(16000.0, lowpass, s)
+	if gain_on:
+		(AudioServer.get_bus_effect(idx, GAIN_IDX) as AudioEffectAmplify).volume_db = float(p["gain_db"]) * s
+	AudioServer.set_bus_effect_enabled(idx, LOWPASS_IDX, lowpass_on)
+	AudioServer.set_bus_effect_enabled(idx, GAIN_IDX, gain_on)
 	AudioServer.set_bus_effect_enabled(idx, PITCH_IDX, pitch_on)
 	AudioServer.set_bus_effect_enabled(idx, DIST_IDX, drive_on)
 	AudioServer.set_bus_effect_enabled(idx, REVERB_IDX, reverb_on)

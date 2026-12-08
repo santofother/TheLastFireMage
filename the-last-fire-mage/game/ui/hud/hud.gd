@@ -46,8 +46,20 @@ var _poll := 0.0
 func _enter_tree() -> void:
 	GameEvents.register_system(&"hud", self)
 
+## S21: I30 storm compass and I17 juice (local overlays under the round HUD).
+var compass: StormCompass
+var juice: Juice
+var _last_stand_seen := 0
+
+
 func _ready() -> void:
 	_build()
+	compass = StormCompass.new()
+	compass.name = "StormCompass"
+	_root.add_child(compass)
+	juice = Juice.new()
+	juice.name = "Juice"
+	_root.add_child(juice)
 	GameEvents.phase_changed.connect(_on_phase)
 	GameEvents.role_assigned.connect(_on_role)
 	GameEvents.local_player_ready.connect(_on_local)
@@ -440,11 +452,33 @@ func _refresh() -> void:
 	_labels.Speaking.text = "\n".join(speakers)
 	_labels.Scoreboard.text = "SCOREBOARD\n\n" + _summary()
 	_labels.Results.visible = not _result.is_empty()
-	_labels.Results.text = _result + "\n\n" + _summary()
+	_labels.Results.text = _result + "\n\n" + _summary() + awards_text()
+
+## I11 (S21): the awards block under the results ("" until the server sent them, or with awards off).
+func awards_text() -> String:
+	var scoring := GameEvents.system(&"scoring") as ScoringManager
+	if scoring == null or scoring.last_awards.is_empty():
+		return ""
+	var lines := PackedStringArray(["", "", "AWARDS"])
+	for a: Dictionary in scoring.last_awards:
+		lines.append("%s · %s (%s)" % [String(a["title"]).to_upper(), a["name"], a["detail"]])
+	return "\n".join(lines)
+
 
 ## S17: one non-blocking line at round start instead of the old ROLE_REVEAL screen. The blinded mage
 ## reads its role on the blind screen, so the banner is for villagers.
 func _role_banner() -> String:
+	# I13 (S21): the last-stand banner reuses this line for everyone.
+	var m := GameEvents.system(&"match") as MatchManager
+	if m and m.last_stand_id != 0:
+		if _last_stand_seen != m.last_stand_id:
+			_last_stand_seen = m.last_stand_id
+			_banner_left = 5.0
+		if _banner_left > 0:
+			return "LAST STAND · YOU ARE THE LAST VILLAGER · RUN!" if m.last_stand_id == _local_id() \
+				else "LAST STAND · %s IS THE LAST VILLAGER" % _name_for(m.last_stand_id).to_upper()
+	elif m:
+		_last_stand_seen = 0
 	if _banner_left <= 0 or _role != Enums.Role.VILLAGER:
 		return ""
 	return "YOU ARE A VILLAGER · HIDE BEFORE THE MAGE WAKES"

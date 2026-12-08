@@ -21,6 +21,8 @@ var roles: Dictionary = {}
 ## Private tuning copy, including --tune=match.* overrides.
 var tuning: MatchTuning
 
+## I13 (S21): the last villager standing this round (0 = none). Every peer.
+var last_stand_id := 0
 var _known: Dictionary = {}
 var _pending_roles: Dictionary = {}
 var _snapshots: Array[int] = []
@@ -400,6 +402,36 @@ func _check_villagers() -> void:
 			standing = true
 	if not standing:
 		end_round(Enums.Winner.MAGE, "all_dead")
+	elif last_stand_id == 0 and _living_villagers.size() == 1 and GameSettings.enabled(&"last_stand") \
+			and roles.values().count(Enums.Role.VILLAGER) >= 2:
+		Net.broadcast(self, &"_rpc_last_stand", [int(_living_villagers.keys()[0])])
+
+
+## I13 (S21), every peer: the last villager runs faster (server sets the speed), the dead hear them everywhere
+## (their own peer switches its voice group), everyone hears the stinger.
+@rpc("authority", "call_local", "reliable")
+func _rpc_last_stand(id: int) -> void:
+	last_stand_id = id
+	var p := Players.get_player(id) as Player
+	print("[Match] Last stand ", id)
+	if p == null:
+		return
+	if Net.is_server(self):
+		p.set_speed_modifier(&"last_stand", 1.0 + tuning.last_stand_speed_bonus)
+	if p.is_local():
+		VoiceManager.set_voice_group(id, SpectatorManager.GROUP_LAST_STAND)
+	Sfx.play_2d(&"last_stand", &"SFX")
+
+
+func _end_last_stand() -> void:
+	if last_stand_id == 0:
+		return
+	var p := Players.get_player(last_stand_id) as Player
+	if p and Net.is_server(self):
+		p.set_speed_modifier(&"last_stand", 1.0)
+	if p and p.is_local() and VoiceManager.get_voice_group(last_stand_id) == SpectatorManager.GROUP_LAST_STAND:
+		VoiceManager.set_voice_group(last_stand_id, &"alive")
+	last_stand_id = 0
 
 
 func _on_peer_left(id: int) -> void:
@@ -504,6 +536,8 @@ func _apply_pending_roles() -> void:
 
 @rpc("authority", "call_local", "reliable")
 func _rpc_phase(next: int, duration: float) -> void:
+	if next == Enums.Phase.ROLE_REVEAL or next == Enums.Phase.LOBBY:
+		_end_last_stand()
 	phase = next
 	time_left = duration
 	_update_blind()

@@ -78,6 +78,29 @@ func required_power() -> float:
 	return _required
 
 
+## I30 (S21): the ring the zone is closing to (or holding at): {center, radius}. Any peer.
+func next_ring() -> Dictionary:
+	return {"center": _target_center, "radius": _target_radius}
+
+
+## I30 (S21): seconds until the moving storm edge reaches `pos` (0 = already in the fire; INF = it stops short of
+## `pos` this stage). Any peer, from the synced stage data.
+func seconds_until_fire(pos: Vector3) -> float:
+	if stage <= 0:
+		return INF
+	if not is_inside(pos):
+		return 0.0
+	var f0 := clampf(_stage_elapsed / _shrink_time, 0.0, 1.0)
+	var f := f0
+	while f < 1.0:
+		f = minf(1.0, f + 0.01)
+		var c := _start_center.lerp(_target_center, f)
+		var r := lerpf(_start_radius, _target_radius, f)
+		if Vector2(pos.x - c.x, pos.z - c.z).length() > r:
+			return (f - f0) * _shrink_time
+	return INF
+
+
 ## Number of rings (stages) this round.
 func ring_count() -> int:
 	return _final_stage

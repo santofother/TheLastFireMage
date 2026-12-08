@@ -7,3 +7,4 @@ extends Tuning
 @export var mage_win_bonus := 200 ## TUNE: points
 @export var villager_per_10s := 5 ## TUNE: points per 10 s survived
 @export var villager_win_bonus := 150 ## TUNE: points
+@export var coop_points := 10 ## TUNE: points for locking a chicken in the coop (I03, S21)

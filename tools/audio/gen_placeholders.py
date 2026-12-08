@@ -379,6 +379,13 @@ def recipes():
                                                     gain(lowpass(brown(2.25, r, 0.04), 600.0), 1.2))),
         "ui_click": lambda r: burst(0.03, r, 6000.0, 0.0005, 4.0),
         "ui_confirm": lambda r: chime([660.0, 990.0], 0.35),
+        # S21 phase 1
+        "mage_power_hum": lambda r: loopify(mix(gain(tone(55.0, 3.25, "saw", vib=0.3, vib_rate=3.0), 0.35),
+                                                gain(lowpass(brown(3.25, r, 0.03), 300.0), 1.5))),
+        "last_stand": lambda r: mix(chime([392.0, 587.33, 783.99], 1.6, 1.6), gain(burst(0.6, r, 400.0, 0.01, 1.2), 0.5)),
+        "coop_lock": lambda r: mix(burst(0.12, r, 2500.0), gain(chime([880.0], 0.4), 0.6)),
+        "chicken_bonk": lambda r: mix(gain(burst(0.2, r, 700.0), 0.9), [math.sin(TAU * (1100 + 600 * math.sin(TAU * 20 * i / SR)) * i / SR)
+                                      * env_ad(i, n(.3), .005, 1.5) * 0.5 for i in range(n(0.3))]),
     }
 
 

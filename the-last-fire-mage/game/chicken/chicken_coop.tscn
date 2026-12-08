@@ -1,0 +1,74 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://game/chicken/chicken_coop.gd" id="1"]
+[ext_resource type="Script" path="res://game/interact/interactable.gd" id="2"]
+
+[sub_resource type="StandardMaterial3D" id="wood"]
+albedo_color = Color(0.55, 0.38, 0.22, 1)
+
+[sub_resource type="StandardMaterial3D" id="roof"]
+albedo_color = Color(0.62, 0.22, 0.16, 1)
+
+[sub_resource type="StandardMaterial3D" id="wire"]
+albedo_color = Color(0.75, 0.75, 0.7, 1)
+metallic = 0.5
+
+[sub_resource type="BoxMesh" id="body_mesh"]
+material = SubResource("wood")
+size = Vector3(1.6, 0.9, 1.1)
+
+[sub_resource type="PrismMesh" id="roof_mesh"]
+material = SubResource("roof")
+size = Vector3(1.8, 0.5, 1.3)
+
+[sub_resource type="BoxMesh" id="door_mesh"]
+material = SubResource("wire")
+size = Vector3(0.5, 0.5, 0.04)
+
+[sub_resource type="BoxShape3D" id="body_shape"]
+size = Vector3(1.6, 1.4, 1.1)
+
+[sub_resource type="SphereShape3D" id="zone"]
+radius = 1.4
+
+[node name="ChickenCoop" type="Node3D" groups=["chicken_coop"]]
+script = ExtResource("1")
+
+[node name="Body" type="StaticBody3D" parent="."]
+collision_layer = 256
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Body"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.7, 0)
+shape = SubResource("body_shape")
+
+[node name="Box" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.45, 0)
+mesh = SubResource("body_mesh")
+
+[node name="Roof" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.15, 0)
+mesh = SubResource("roof_mesh")
+
+[node name="Door" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.4, 0.56)
+mesh = SubResource("door_mesh")
+
+[node name="Count" type="Label3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.75, 0)
+billboard = 1
+font_size = 40
+outline_size = 10
+text = "COOP"
+
+[node name="Interactable" type="Area3D" parent="."]
+collision_layer = 8
+collision_mask = 0
+monitoring = false
+script = ExtResource("2")
+prompt = "Lock chicken in the coop"
+kind = &"chicken_coop"
+
+[node name="Zone" type="CollisionShape3D" parent="Interactable"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
+shape = SubResource("zone")
