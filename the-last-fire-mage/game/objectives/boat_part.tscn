@@ -1,0 +1,73 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://game/objectives/boat_part.gd" id="1"]
+[ext_resource type="Script" path="res://game/interact/interactable.gd" id="2"]
+
+[sub_resource type="StandardMaterial3D" id="wood"]
+albedo_color = Color(0.62, 0.44, 0.26, 1)
+
+[sub_resource type="StandardMaterial3D" id="rope"]
+albedo_color = Color(0.85, 0.78, 0.55, 1)
+
+[sub_resource type="StandardMaterial3D" id="marker"]
+albedo_color = Color(1, 0.85, 0.3, 1)
+emission_enabled = true
+emission = Color(1, 0.7, 0.2, 1)
+emission_energy_multiplier = 0.6
+
+[sub_resource type="BoxMesh" id="crate"]
+material = SubResource("wood")
+size = Vector3(0.6, 0.4, 0.4)
+
+[sub_resource type="BoxMesh" id="band"]
+material = SubResource("rope")
+size = Vector3(0.62, 0.06, 0.42)
+
+[sub_resource type="BoxMesh" id="flag"]
+material = SubResource("marker")
+size = Vector3(0.04, 0.22, 0.14)
+
+[sub_resource type="SphereShape3D" id="zone"]
+radius = 0.6
+
+[sub_resource type="SceneReplicationConfig" id="repl"]
+properties/0/path = NodePath(".:position")
+properties/0/spawn = true
+properties/0/replication_mode = 2
+properties/1/path = NodePath(".:rotation")
+properties/1/spawn = true
+properties/1/replication_mode = 2
+properties/2/path = NodePath(".:carrier_id")
+properties/2/spawn = true
+properties/2/replication_mode = 2
+
+[node name="BoatPart" type="Node3D"]
+script = ExtResource("1")
+
+[node name="Crate" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2, 0)
+mesh = SubResource("crate")
+
+[node name="Band" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2, 0)
+mesh = SubResource("band")
+
+[node name="Flag" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.22, 0.51, 0)
+mesh = SubResource("flag")
+
+[node name="Sync" type="MultiplayerSynchronizer" parent="."]
+replication_interval = 0.05
+replication_config = SubResource("repl")
+
+[node name="Interactable" type="Area3D" parent="."]
+collision_layer = 8
+collision_mask = 0
+monitoring = false
+script = ExtResource("2")
+prompt = "Pick up boat part"
+kind = &"boat_part"
+
+[node name="Zone" type="CollisionShape3D" parent="Interactable"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.3, 0)
+shape = SubResource("zone")

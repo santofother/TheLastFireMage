@@ -5,7 +5,7 @@ extends Node
 ## Run: tools/tests/contract_test.sh → expects "[TEST] CONTRACT PASSED".
 
 const SYSTEMS := [&"main", &"match", &"chickens", &"bots", &"interact", &"spectator", &"power",
-	&"firestorm", &"counterplay", &"scoring", &"hud"]
+	&"firestorm", &"counterplay", &"scoring", &"hud", &"objectives"]
 const ACTIONS := [&"move_forward", &"move_back", &"move_left", &"move_right", &"jump", &"sprint",
 	&"crouch", &"interact", &"drop", &"primary", &"ability_1", &"ability_2", &"push_to_talk",
 	&"scoreboard", &"debug", &"menu", &"emote", &"emote_camera",

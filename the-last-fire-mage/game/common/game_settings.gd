@@ -104,6 +104,17 @@ const DEFS: Array[Dictionary] = [
 		"group": "dead_view", "help": "The glass layer above the town. H switches between the two."},
 	{"id": "seagull_poop_cooldown", "label": "Seagull poop cooldown", "tab": "Dead players", "kind": "mult",
 		"targets": [["SpectatorTuning", "poop_cooldown"]]},
+	# Phase 5 features (S21)
+	{"id": "escape_boat", "label": "Escape boat", "tab": "Villagers", "kind": "toggle",
+		"help": "I01: carry boat parts to any mooring; the boat comes for whoever is aboard. Escapers score full survival + 100."},
+	{"id": "boat_call_stage", "label": "Boat comes at storm ring", "tab": "Villagers", "kind": "choice",
+		"options": ["final", "2", "3"], "help": "The earliest ring the boat can be called at (once every part is in)."},
+	{"id": "boat_parts", "label": "Boat parts needed", "tab": "Villagers", "kind": "choice",
+		"options": ["3", "4", "5", "6", "7"], "default": "5"},
+	{"id": "bucket_brigade", "label": "Bucket brigade", "tab": "Firestorm", "kind": "toggle",
+		"help": "I02: fill a bucket at the sea or a mooring, throw it at the storm edge: the fire waits 5 s (max 15 s per ring)."},
+	{"id": "bucket_delay", "label": "Seconds per bucket", "tab": "Firestorm", "kind": "mult",
+		"targets": [["ObjectiveTuning", "bucket_delay"]]},
 	# Firestorm
 	{"id": "storm_on", "label": "Firestorm runs", "tab": "Firestorm", "kind": "toggle",
 		"help": "Off: no rings, no storm damage, no mage power drain (for testing)."},

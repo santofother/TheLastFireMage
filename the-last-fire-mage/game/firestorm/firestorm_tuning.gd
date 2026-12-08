@@ -22,6 +22,8 @@ extends Tuning
 @export var map_area := 9700.0
 ## TUNE: Playable rectangle size (x, z) around the map origin. Ring centers are kept inside it when possible.
 @export var map_size := Vector2(71.0, 136.0)
+## TUNE: S21 (I02): most seconds `request_delay` can hold one stage back (buckets add 5 s each).
+@export var max_delay_per_stage := 15.0
 ## TUNE: HP lost per second outside the zone for a villager.
 @export var damage_per_second := 10.0
 ## TUNE: HP lost per second by a mage whose power is below the stage threshold.

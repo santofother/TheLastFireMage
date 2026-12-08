@@ -18,6 +18,7 @@
 [ext_resource type="Script" path="res://game/lobby/lobby_world.gd" id="16_lobby"]
 [ext_resource type="Script" path="res://game/modifiers/modifier_manager.gd" id="17_modifiers"]
 [ext_resource type="Script" path="res://game/world/world_manager.gd" id="18_world"]
+[ext_resource type="Script" path="res://game/objectives/objective_manager.gd" id="19_objectives"]
 
 [sub_resource type="ProceduralSkyMaterial" id="sky_mat"]
 
@@ -60,6 +61,9 @@ script = ExtResource("17_modifiers")
 [node name="Power" parent="Systems" unique_id=1706107352 instance=ExtResource("8_power")]
 
 [node name="Firestorm" parent="Systems" unique_id=2127448599 instance=ExtResource("9_firestorm")]
+
+[node name="Objectives" type="Node3D" parent="Systems"]
+script = ExtResource("19_objectives")
 
 [node name="Counterplay" parent="Systems" unique_id=110564414 instance=ExtResource("10_counterplay")]
 

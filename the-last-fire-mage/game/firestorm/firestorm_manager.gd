@@ -7,6 +7,9 @@ extends Node3D
 ## NET: server decides the plan, stages, warnings and damage. Peers animate the current shrink from reliable snapshots.
 ## Public API: stage, ring_count(), zone_center, zone_radius, final_zone_center, final_zone_radius, is_inside(),
 ## required_power(), ring_fraction(k), and GameEvents.firestorm_stage / firestorm_warning.
+## S21 (I01/I02): the server plans every ring at HUNT start (final ring first, grown outwards, re-rolled up to
+## PLAN_TRIES times until the final ring holds a `boat_mooring` marker): `planned_rings()`. `request_delay(seconds,
+## source_id)` (server) pauses the current shrink, at most tuning.max_delay_per_stage per stage.
 
 const _VISUAL := preload("res://game/firestorm/firestorm_visual.gd")
 const _CAUSE := &"firestorm"
@@ -50,6 +53,10 @@ var _out_ping_clock := 0.0
 var _out_ping_label: Label
 var _out_ping_left := 0.0
 var _final_stage := 3 # NET: server copy of ring_count for this round; peers learn it in _rpc_stage
+const PLAN_TRIES := 64
+var _plan: Array[Dictionary] = [] # server: ring k (1-based) = _plan[k - 1] = {center, radius}
+var _pause_left := 0.0 # every peer: seconds the current shrink stays frozen (request_delay)
+var _delay_used := 0.0 # server: delay already given this stage
 
 
 func _enter_tree() -> void:
@@ -101,6 +108,28 @@ func seconds_until_fire(pos: Vector3) -> float:
 	return INF
 
 
+## Server: every ring of this round, ring 1 first: [{center: Vector3, radius: float}]. Empty before HUNT.
+func planned_rings() -> Array[Dictionary]:
+	return _plan.duplicate()
+
+
+## NET: server only. Holds the closing storm back `seconds` (capped per stage by tuning.max_delay_per_stage).
+## Returns the seconds actually given (0 while the storm is not closing). `source_id` is only logged.
+func request_delay(seconds: float, source_id: int) -> float:
+	if not Net.is_server(self) or stage <= 0 or _boundaries.is_empty() or _stage_elapsed >= _shrink_time:
+		return 0.0
+	var give := minf(seconds, tuning.max_delay_per_stage - _delay_used)
+	if give <= 0.0:
+		return 0.0
+	_delay_used += give
+	for i in range(stage, _boundaries.size()):
+		_boundaries[i] += give
+	Net.broadcast(self, &"_rpc_delay", [give])
+	print("[Firestorm] delay %.1fs by %d (stage %d, %.1f/%.1f s used)" % [give, source_id, stage, _delay_used,
+		tuning.max_delay_per_stage])
+	return give
+
+
 ## Number of rings (stages) this round.
 func ring_count() -> int:
 	return _final_stage
@@ -139,7 +168,64 @@ func _on_phase(phase: int, duration: float) -> void:
 	_map_origin = origin
 	_target_center = origin
 	_target_radius = maxf(1.0, tuning.start_radius)
+	_plan_rings()
 	set_process(true)
+
+
+## Server: plans every ring. With `boat_mooring` markers: final ring first (holding a random mooring), each earlier
+## ring a bigger circle around the next one, ring 1 inside the start circle; re-rolled up to PLAN_TRIES times.
+## Without markers (or if every try fails) rings are picked forwards at random, as before S21.
+func _plan_rings() -> void:
+	_plan.clear()
+	var radii: Array[float] = []
+	var outer := _target_radius
+	for k in range(1, _final_stage + 1):
+		outer = clampf(sqrt(maxf(0.0, tuning.map_area) * ring_fraction(k) / PI), 0.5, outer)
+		radii.append(outer)
+	var moorings := get_tree().get_nodes_in_group(&"boat_mooring")
+	for attempt in (PLAN_TRIES if not moorings.is_empty() else 0):
+		var plan := _try_plan_back(radii, (moorings.pick_random() as Node3D).global_position, attempt < PLAN_TRIES / 2)
+		if not plan.is_empty():
+			_plan = plan
+			print("[Firestorm] planned %d rings (try %d)" % [_plan.size(), attempt + 1])
+			return
+	var center := _target_center
+	var radius := _target_radius
+	for r in radii:
+		center = _random_center(center, radius, r)
+		radius = r
+		_plan.append({"center": center, "radius": r})
+	if not moorings.is_empty():
+		print("[Firestorm] no plan held a mooring after %d tries; random rings" % PLAN_TRIES)
+
+
+func _try_plan_back(radii: Array[float], mooring: Vector3, on_map_only: bool) -> Array[Dictionary]:
+	var n := radii.size()
+	var centers: Array[Vector3] = []
+	centers.resize(n)
+	var angle := randf() * TAU
+	var c := Vector3(mooring.x, _map_origin.y, mooring.z) + Vector3(cos(angle), 0.0, sin(angle)) * radii[n - 1] * 0.85 * sqrt(randf())
+	if on_map_only and not _on_map(c):
+		return []
+	centers[n - 1] = c
+	for k in range(n - 2, -1, -1):
+		angle = randf() * TAU
+		c = centers[k + 1] + Vector3(cos(angle), 0.0, sin(angle)) * (radii[k] - radii[k + 1]) * sqrt(randf())
+		if on_map_only and not _on_map(c):
+			return []
+		centers[k] = c
+	var first := Vector2(centers[0].x - _map_origin.x, centers[0].z - _map_origin.z).length()
+	if first + radii[0] > _target_radius + 0.001:
+		return []
+	var plan: Array[Dictionary] = []
+	for k in n:
+		plan.append({"center": centers[k], "radius": radii[k]})
+	return plan
+
+
+func _on_map(pos: Vector3) -> bool:
+	var half := tuning.map_size * 0.5
+	return absf(pos.x - _map_origin.x) <= half.x and absf(pos.z - _map_origin.z) <= half.y
 
 
 ## Random center for a ring of `radius` inside the disk (center, outer). Prefers centers on the playable
@@ -156,7 +242,12 @@ func _random_center(center: Vector3, outer: float, radius: float) -> Vector3:
 
 
 func _process(delta: float) -> void:
-	_stage_elapsed += delta
+	var step := delta
+	if _pause_left > 0.0:
+		var frozen := minf(delta, _pause_left)
+		_pause_left -= frozen
+		step -= frozen
+	_stage_elapsed += step
 	if Net.is_server(self):
 		_hunt_elapsed += delta
 		while stage < _final_stage and _hunt_elapsed >= _boundaries[stage]:
@@ -218,6 +309,10 @@ func _start_next_stage() -> void:
 	var next := stage + 1
 	var radius := clampf(sqrt(maxf(0.0, tuning.map_area) * ring_fraction(next) / PI), 0.5, _target_radius)
 	var center := _random_center(_target_center, _target_radius, radius)
+	if next <= _plan.size():
+		center = _plan[next - 1]["center"]
+		radius = _plan[next - 1]["radius"]
+	_delay_used = 0.0
 	Net.broadcast(self, &"_rpc_stage", [next, _threshold_for(next), _target_center, _target_radius,
 		center, radius, _boundaries[next] - _boundaries[stage], _hunt_elapsed - _boundaries[stage], _final_stage])
 
@@ -294,6 +389,9 @@ func _reset() -> void:
 	final_zone_center = Vector3.ZERO
 	final_zone_radius = 0.0
 	_boundaries.clear()
+	_plan.clear()
+	_pause_left = 0.0
+	_delay_used = 0.0
 	_hunt_elapsed = 0.0
 	_required = 0.0
 	_warned_stage = 0
@@ -327,6 +425,11 @@ func _rpc_stage(next: int, threshold: float, origin: Vector3, radius: float,
 	_update_zone()
 	var until_next := maxf(0.0, shrink_time - elapsed) if stage < _final_stage else 0.0
 	GameEvents.firestorm_stage.emit(stage, target, target_radius, _required, until_next)
+
+
+@rpc("authority", "call_local", "reliable")
+func _rpc_delay(seconds: float) -> void:
+	_pause_left += seconds
 
 
 @rpc("authority", "call_local", "reliable")

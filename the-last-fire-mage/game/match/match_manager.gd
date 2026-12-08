@@ -4,6 +4,9 @@ extends Node
 ## Public API: phase, time_left, mage_id, mage_count, roles, tuning; start_round(), end_round(), get_role(),
 ## mage_ids(), is_round_active(), skip_results(), end_game() (S17 round-end buttons). RPCs emit GameEvents phase_changed/role_assigned/round_ended on every peer.
 ## Player.set_role() always precedes role_assigned, including delayed spawns and late-join snapshots.
+## S21 (I01): `escaped_ids`, server `server_escape(id) -> bool`. An escaped villager leaves `_living_villagers`, its
+## body is hidden (no collision, input locked) and set to SPECTATOR, but `roles[id]` stays VILLAGER (full survival
+## score). When no villager is left standing: VILLAGERS win with reason "escaped" if anyone escaped, else MAGE.
 
 ## Current Enums.Phase (synced, with events delivered through reliable RPCs).
 var phase: int = Enums.Phase.LOBBY
@@ -23,6 +26,8 @@ var tuning: MatchTuning
 
 ## I13 (S21): the last villager standing this round (0 = none). Every peer.
 var last_stand_id := 0
+## I01 (S21): peer id -> true for villagers who escaped on the boat this round. Every peer.
+var escaped_ids: Dictionary = {}
 var _known: Dictionary = {}
 var _pending_roles: Dictionary = {}
 var _snapshots: Array[int] = []
@@ -401,10 +406,55 @@ func _check_villagers() -> void:
 		if p == null or not p.health.is_downed:
 			standing = true
 	if not standing:
-		end_round(Enums.Winner.MAGE, "all_dead")
+		if escaped_ids.is_empty():
+			end_round(Enums.Winner.MAGE, "all_dead")
+		else:
+			end_round(Enums.Winner.VILLAGERS, "escaped")
 	elif last_stand_id == 0 and _living_villagers.size() == 1 and GameSettings.enabled(&"last_stand") \
 			and roles.values().count(Enums.Role.VILLAGER) >= 2:
 		Net.broadcast(self, &"_rpc_last_stand", [int(_living_villagers.keys()[0])])
+
+
+## NET: server only. I01: villager `id` sails away on the escape boat. False if it wasn't a living villager.
+func server_escape(id: int) -> bool:
+	if not Net.is_server(self) or not _round_started() or not _living_villagers.has(id):
+		return false
+	_living_villagers.erase(id)
+	var p := Players.get_player(id) as Player
+	if p:
+		p.set_input_lock(&"escaped", true)
+		p.health.invulnerable = true
+	Net.broadcast(self, &"_rpc_escaped", [id])
+	_check_villagers()
+	return true
+
+
+@rpc("authority", "call_local", "reliable")
+func _rpc_escaped(id: int) -> void:
+	escaped_ids[id] = true
+	print("[Match] Escaped ", id)
+	var p := Players.get_player(id) as Player
+	if p == null:
+		return
+	p.visible = false
+	p.set_meta(&"escape_layer", p.collision_layer)
+	p.collision_layer = 0
+	p.set_role(Enums.Role.SPECTATOR)
+	GameEvents.role_assigned.emit(id, Enums.Role.SPECTATOR)
+
+
+## Every peer, at ROLE_REVEAL / LOBBY: escaped bodies come back (their role comes from the next roles update).
+func _clear_escaped() -> void:
+	for id: int in escaped_ids:
+		var p := Players.get_player(id) as Player
+		if p == null:
+			continue
+		p.visible = true
+		p.collision_layer = int(p.get_meta(&"escape_layer", p.collision_layer))
+		p.set_input_lock(&"escaped", false)
+		if roles.has(id) and not _pending_roles.has(id) and p.role != int(roles[id]):
+			_pending_roles[id] = roles[id] # WHY: the body says SPECTATOR while roles[id] may still match the next round
+	escaped_ids.clear()
 
 
 ## I13 (S21), every peer: the last villager runs faster (server sets the speed), the dead hear them everywhere
@@ -544,6 +594,7 @@ func _apply_pending_roles() -> void:
 func _rpc_phase(next: int, duration: float) -> void:
 	if next == Enums.Phase.ROLE_REVEAL or next == Enums.Phase.LOBBY:
 		_end_last_stand()
+		_clear_escaped()
 	phase = next
 	time_left = duration
 	_update_blind()

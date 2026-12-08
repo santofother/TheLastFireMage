@@ -104,6 +104,7 @@ func _build() -> void:
 	_root.add_child(_blind)
 	_label("Phase", Rect2(.34, .035, .32, .08), 28, HORIZONTAL_ALIGNMENT_CENTER)
 	_label("Role", Rect2(.035, .05, .27, .09), 26)
+	_label("Objective", Rect2(.035, .145, .34, .05), 18) # S21 I01: boat parts / boat call
 	_label("Reveal", Rect2(.25, .19, .5, .06), 24, HORIZONTAL_ALIGNMENT_CENTER) # S17: small role banner, not a screen
 	_label("Blind", Rect2(.2, .5, .6, .16), 24, HORIZONTAL_ALIGNMENT_CENTER)
 	_label("Warning", Rect2(.3, .12, .4, .06), 18, HORIZONTAL_ALIGNMENT_CENTER)
@@ -288,6 +289,8 @@ func _process(delta: float) -> void:
 	if _poll <= 0:
 		_poll = .1
 		_refresh()
+		var objectives := GameEvents.system(&"objectives") as ObjectiveManager
+		_labels.Objective.text = objectives.status_text(_local) if objectives and is_instance_valid(_local) else ""
 	_labels.Scoreboard.visible = _root.visible and Input.is_action_pressed("scoreboard")
 	_labels.Results.visible = not _result.is_empty() and not _labels.Scoreboard.visible
 	_refresh_stamina()
@@ -507,6 +510,11 @@ func _role_banner() -> String:
 
 
 ## I07 (S21): seagull poop on this peer's screen for `seconds`.
+## S21: a short line in the kill feed (objectives, bucket brigade). Every peer, local display only.
+func feed(text: String, seconds := 6.0) -> void:
+	_feed.append({"text": text, "left": seconds})
+
+
 func splat(seconds: float) -> void:
 	splat_fx.splat(seconds)
 

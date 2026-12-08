@@ -81,3 +81,5 @@ the file is dropped in). Status: `placeholder`, `library`, `needs AI`, `final`.
 | `disguise_puff` | I23: the Mage puts on / drops a disguise | in range (3D, 15 m) | SFX | no | placeholder (synth) | placeholder |
 | `rune_trigger` | I14: a villager steps on a fire rune | in range (3D, 25 m) | SFX | no | placeholder (synth) | placeholder |
 | `flare_pop` | I15: the Mage's flare bursts | in range (3D, 50 m) | SFX | no | placeholder (synth) | placeholder |
+| `boat_part` | I01: a villager delivers a boat part at a mooring | in range (3D, 30 m) | SFX | no | placeholder (synth) | placeholder |
+| `boat_horn` | I01: the escape boat moors, and again when it sails | everyone (2D) | SFX | no | placeholder (synth) | placeholder |

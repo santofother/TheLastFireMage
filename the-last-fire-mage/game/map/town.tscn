@@ -47,3 +47,24 @@ shape = SubResource("BoxShape3D_edge_z")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 20, 98.5)
 shape = SubResource("BoxShape3D_edge_z")
 
+[node name="Moorings" type="Node3D" parent="."]
+
+[node name="HarbourDocks" type="Marker3D" parent="Moorings" groups=["boat_mooring"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1, 0.0, 58)
+metadata/label = "Harbour docks"
+
+[node name="CrescentBeachCove" type="Marker3D" parent="Moorings" groups=["boat_mooring"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -33, -0.47, 49)
+metadata/label = "Crescent Beach cove"
+
+[node name="SeaGateJetty" type="Marker3D" parent="Moorings" groups=["boat_mooring"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 30, 0.0, 33)
+metadata/label = "Sea Gate jetty"
+
+[node name="DryersSlipway" type="Marker3D" parent="Moorings" groups=["boat_mooring"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -30, 0.0, 32)
+metadata/label = "Dryers slipway"
+
+[node name="WatchHouseSteps" type="Marker3D" parent="Moorings" groups=["boat_mooring"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 24, 8.2, -54)
+metadata/label = "Watch-house steps"

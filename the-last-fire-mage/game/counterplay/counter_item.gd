@@ -10,6 +10,8 @@ extends Node3D
 ## world. On world impact it breaks with probability `break_chance` (dead-area items 0.9), else stays. A dead
 ## player's item that touches a living villager is caught: it drops straight down and cannot break.
 ## Public API: `kind`, `state`, `carrier_id`, `break_chance`, `thrower_id`, signals `hit_mage`, `broke`.
+## S21 I02: `filled` (synced): a bucket carried near water fills (ObjectiveManager.server_bucket_fill); a full bucket
+## that lands or hits someone splashes (ObjectiveManager.server_bucket_splash) and is empty again.
 
 enum State { IDLE, CARRIED, AIR }
 
@@ -34,6 +36,9 @@ var thrower_id := 0
 var velocity := Vector3.ZERO
 var home := Vector3.ZERO
 var _thrown := false # NET: server. In flight from a throw (not a plain drop); a net opens where it lands.
+## S21 I02: a bucket full of water (synced). Slower to carry; splashes where it lands.
+var filled := false
+var _water: MeshInstance3D
 
 @onready var _mesh: MeshInstance3D = $Mesh
 
@@ -49,6 +54,8 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
+	if kind == &"bucket" and (_water != null) != filled:
+		_show_water()
 	var held_by_ghost := state == State.CARRIED and carrier_id == 0
 	var spectator := GameEvents.system(&"spectator") as SpectatorManager
 	var ghost_view := spectator != null and spectator.is_spectating
@@ -77,6 +84,11 @@ func throw_by_ghost(from: Vector3, impulse: Vector3) -> void:
 func _physics_process(delta: float) -> void:
 	if carrier_id != 0 and state == State.CARRIED:
 		var carrier := Players.get_player(carrier_id) as Node3D
+		if carrier and kind == &"bucket" and not filled and Net.is_server(self):
+			var objectives := GameEvents.system(&"objectives") as ObjectiveManager
+			if objectives and objectives.server_bucket_fill(carrier.global_position):
+				filled = true
+				print("[Objectives] bucket %s filled by %d" % [name, carrier_id])
 		if carrier:
 			var socket := carrier.get(&"carry_socket") as Node3D
 			global_transform = socket.global_transform if socket else carrier.global_transform
@@ -93,6 +105,7 @@ func _fly(delta: float) -> void: # NET: server only
 	var target := _target_hit(from, to)
 	if target != null:
 		global_position = to
+		_splash(to)
 		if target.role == Enums.Role.MAGE:
 			hit_mage.emit(target)
 		var manager := GameEvents.system(&"counterplay") as CounterplayManager
@@ -110,6 +123,7 @@ func _fly(delta: float) -> void: # NET: server only
 		global_position = hit.position + Vector3.UP * 0.05
 		velocity = Vector3.ZERO
 		state = State.IDLE
+		_splash(global_position)
 		var opened := kind == &"net" and _thrown
 		_thrown = false
 		if opened:
@@ -157,6 +171,34 @@ func _target_hit(from: Vector3, to: Vector3) -> Node:
 	return null
 
 
+func _splash(pos: Vector3) -> void: # NET: server only (I02)
+	if not filled:
+		return
+	filled = false
+	var objectives := GameEvents.system(&"objectives") as ObjectiveManager
+	if objectives:
+		objectives.server_bucket_splash(pos, thrower_id)
+
+
+func _show_water() -> void:
+	if filled and _water == null:
+		_water = MeshInstance3D.new()
+		var disc := CylinderMesh.new()
+		disc.top_radius = 0.15
+		disc.bottom_radius = 0.15
+		disc.height = 0.02
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(0.3, 0.6, 0.95, 0.85)
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		disc.material = mat
+		_water.mesh = disc
+		_water.position.y = 0.27
+		_mesh.add_child(_water)
+	elif not filled and _water != null:
+		_water.queue_free()
+		_water = null
+
+
 func _break(why: String) -> void: # NET: server only
 	print("[Counterplay] %s %s broke (%s)" % [kind, name, why])
 	broke.emit()
@@ -187,6 +229,9 @@ func can_be_carried() -> bool:
 
 ## Carryable: carrier speed multiplier.
 func carry_speed_multiplier() -> float:
+	var objectives := GameEvents.system(&"objectives") as ObjectiveManager
+	if filled and objectives:
+		return objectives.tuning.full_bucket_speed
 	var manager := GameEvents.system(&"counterplay") as CounterplayManager
 	return manager.tuning.carry_speed_mult if manager else 0.9
 

@@ -26,6 +26,7 @@ Paths are relative to `the-last-fire-mage/`.
 | `game/emote/`, `tools/emote/` | S20 | `Player/Abilities/Emotes` (all roles but spectator) | — |
 | `game/modifiers/` | S21 | `Systems/Modifiers` (right after Match) | `&"modifiers"` |
 | `game/world/` | S21 | `Systems/World` | `&"world"` |
+| `game/objectives/` | S21 | `Systems/Objectives` (after Firestorm) | `&"objectives"` |
 
 Rules: **nobody but the head engineer edits `main.tscn`, `main.gd`, `project.godot` or `game/common/`.**
 A system changes itself by editing its own root scene (add children, synchronizers, sub-scenes there).
@@ -204,6 +205,11 @@ firestorm) or disconnected. The host lobby UI lives inside the match scene.
 S21 I13: `last_stand_id` (every peer) — when one villager is left (of at least two), `_rpc_last_stand(id)`: server speed
 modifier `&"last_stand"` (1 + `last_stand_speed_bonus`), that player's peer joins voice group `last_stand`, stinger;
 cleared at ROLE_REVEAL/LOBBY.
+S21 I01: `escaped_ids` (every peer), server `server_escape(id) -> bool`: the villager leaves `_living_villagers`, its
+body is hidden (no collision, input lock `&"escaped"`, invulnerable) and set to SPECTATOR on every peer (spectates with
+its seagull/overhead choice), but `roles[id]` stays VILLAGER so scoring counts full survival. When no villager is
+left standing the round ends: **VILLAGERS win with reason `"escaped"` if anyone escaped**, else MAGE `"all_dead"`.
+Escaping is not dying (no power for the Mage). Bodies come back at ROLE_REVEAL/LOBBY.
 
 ## Map
 Map scene root: Node3D with static geometry on layer 1, a baked `NavigationRegion3D` (chickens), no
@@ -212,7 +218,9 @@ lighting. Marker nodes (Marker3D or any Node3D) in groups: `villager_spawn`, `ma
 `game/map/test_arena.tscn` is the small test map (stable, for tests); `town.tscn` is the real map: it wraps the
 generated `town_geometry.scn` and adds `SeaFloor` (S21, I19 fix: one collider 5 cm below the recovery shelf under all
 water, so nobody falls through the sea; `map_test` probes a 2 m grid over the town + 20 m), `EdgeWalls` (S21: invisible
-layer-1 walls at x ±56, z -92 / 98, 50 m high) and the `HarborCannon` on the quay. Keep hand-made additions in
+layer-1 walls at x ±56, z -92 / 98, 50 m high), the `HarborCannon` on the quay and five `Moorings/*` Marker3D in group
+`boat_mooring` (S21 I01, meta `label`: Harbour docks, Crescent Beach cove, Sea Gate jetty, Dryers slipway,
+Watch-house steps). Keep hand-made additions in
 `town.tscn` so regenerating the geometry doesn't lose them.
 
 ## Chicken
@@ -270,13 +278,34 @@ players outside the zone (`apply_damage(..., 0, &"firestorm")`), drains mages be
 (`mage_damage_per_second`, 10 HP/s, `apply_damage(..., 0, &"firestorm")`; no instant kill). Rings: `ring_count()`
 nested random circles, ring 1 ≈ 80 % of `map_area`, the last ≈ 30 % (`ring_fraction(k)`). `is_inside(pos)`,
 `zone_center`, `zone_radius`, `final_zone_center/radius`; S21: `next_ring()` ({center, radius} the zone closes to) and
-`seconds_until_fire(pos)` (I30 storm compass); host setting `storm_on` off = no storm at all. Villagers lost to `firestorm`/`fall`/`bled_out` feed
+`seconds_until_fire(pos)` (I30 storm compass); host setting `storm_on` off = no storm at all.
+S21 I01/I02: at HUNT start the server plans every ring (`planned_rings() -> Array[Dictionary]` {center, radius}, ring 1
+first): final ring around a random `boat_mooring`, each earlier ring grown out from the next, ring 1 inside the start
+circle; re-rolled up to 64 times (random forward rings when the map has no moorings). Server
+`request_delay(seconds, source_id) -> float` pauses the current shrink (later boundaries move back), at most
+`max_delay_per_stage` (15 s) per stage; peers mirror the pause via `_rpc_delay`. Villagers lost to `firestorm`/`fall`/`bled_out` feed
 mage power (PowerManager).
 
 ## Counterplay
 `CounterplayManager`: items at `item_spawn` (using Interactable/Carryable), environment pieces as reusable
 scenes. Server applies effects only through `request_stun(target, seconds, source_id)` (diminishing
 returns) and `Player.set_speed_modifier`.
+S21 I02: `CounterItem.filled` (synced): a carried bucket fills near water (`ObjectiveManager.server_bucket_fill`), is
+slower to carry, and splashes where it lands or hits (`server_bucket_splash`).
+
+## Objectives (S21, I01 / I02)
+`ObjectiveManager` (`Systems/Objectives`, `&"objectives"`, tuning `ObjectiveTuning`): escape boat and bucket brigade.
+Boat: at HEAD_START the server spawns `boat_parts` `BoatPart`s (Carryable, kind `&"boat_part"`, villagers only, the Mage
+can't burn them) via `PartSpawner`; a villager carrying one within `deliver_radius` of any mooring delivers it. With
+every part in, once the storm reaches `boat_call_stage` (final · 2 · 3; immediately with the storm off) the boat heads
+for a mooring inside the current ring (preferring the one the final ring holds): BOAT_COMING (`boat_arrive_time`,
+villagers see a beacon and a HUD line; the Mage sees nothing), BOAT_DOCKED (`boat_board_time`, horn for everyone,
+`aboard` = living villagers within `boat_board_radius`), BOAT_GONE (those aboard → `server_escape(id)`:
+`MatchManager.server_escape` + `escape_points`). Public: `parts_needed`, `parts_delivered`, `boat_state`, `boat_mooring`,
+`boat_left`, `aboard`, `escaped_count`, `moorings()`, `mooring_label(i)`, `status_text(player)` (HUD `Objective` line).
+Buckets: `server_bucket_fill(pos)` (a mooring, a `well` node, or wading below sea level), `server_bucket_splash(pos,
+thrower)` → `FirestormManager.request_delay(bucket_delay)` when it lands within `bucket_edge_distance` of the storm
+edge. Settings: `escape_boat`, `boat_call_stage`, `boat_parts` (Villagers), `bucket_brigade`, `bucket_delay` (Firestorm).
 
 ## Spectator
 `SpectatorManager` (local per peer): on the local player's death (or role SPECTATOR) switch to its own
@@ -375,17 +404,9 @@ always hands it back with `player.camera.make_current()`: Z toggles it any time;
 ## Approved for S21 (head-engineer decisions, S17, 2026-12-07)
 S21 (`docs/sessions/S21-backlog-build.md`) builds these without asking again. Move each line into its system's
 section above when it lands. Idea ids (I01…) are from `docs/design/ideas-backlog.md`.
-- **Win reason `&"escaped"` (I01):** the round ends when no villager is left on the island. VILLAGERS win if at
-  least one escaped (or the timer runs out); MAGE wins if all died. Escaping is not dying: no power for the mage;
-  escaped players spectate (their seagull/overhead choice) and score survival for the full round + escape bonus.
-- **Firestorm plan (I01, I02):** at HUNT start the server plans every ring (final ring first, then rings grow out
-  from it) and re-rolls (max 64 tries) until the final ring holds at least one `boat_mooring` marker. Same public
-  API plus `planned_rings() -> Array[Dictionary]` ({center, radius}). `request_delay(seconds, source_id)`
-  (server) pauses the current shrink: 5 s per bucket, at most 15 s per stage.
-- **New systems:** `game/objectives/` (`ObjectiveManager`, `Systems/Objectives`, `&"objectives"`: boat parts,
-  moorings, buckets, coop, cannon; parts/buckets reuse `Carryable`), `game/modifiers/` (`RoundModifier` resources
-  patch tuning at ROLE_REVEAL and undo at LOBBY), `game/events/` (`EventManager`, `&"events"`, new signal
-  `GameEvents.world_event(id: StringName, seconds: float)`).
+- **New systems:** `game/events/` (`EventManager`, `&"events"`, new signal
+  `GameEvents.world_event(id: StringName, seconds: float)`). (Objectives and Modifiers have landed; the coop and the
+  cannon stayed with Chicken and Funky.)
 
 ## Tests
 `tools/run_tests.sh` runs every `tools/tests/*.sh`. Existing: `net_test.sh` (3 peers, positions + voice),

@@ -4,6 +4,7 @@ extends Node
 
 const _BOT_ID := Players.BOT_ID_BASE + 30
 const _CAUSE := &"firestorm"
+const _MOORING := Vector3(6.0, 0.0, 0.0) # S21: host adds one boat_mooring marker; the final ring must hold it
 
 var _storm: FirestormManager
 var _match: MatchManager
@@ -51,6 +52,10 @@ func _start_when_ready(id: int, _pname: String) -> void:
 
 
 func _start_round() -> void:
+	var mooring := Marker3D.new()
+	mooring.add_to_group(&"boat_mooring")
+	add_child(mooring)
+	mooring.global_position = _MOORING
 	GameEvents.system(&"main").spawn_player(_BOT_ID, "Storm Bot", true)
 	_match.start_round(1)
 
@@ -97,6 +102,14 @@ func _on_stage(number: int, target: Vector3, radius: float, required: float, tim
 		_check(offset + radius <= _ring_radius + 0.001, "ring %d lies inside the previous ring" % number)
 	_ring_center = target
 	_ring_radius = radius
+	if _hosting:
+		var plan := _storm.planned_rings()
+		_check(plan.size() == 3 and (plan[number - 1]["center"] as Vector3).is_equal_approx(target)
+			and is_equal_approx(float(plan[number - 1]["radius"]), radius), "ring %d follows the plan" % number)
+		if number == 3:
+			_check(Vector2(_MOORING.x - target.x, _MOORING.z - target.z).length() <= radius,
+				"final ring holds the boat mooring (%.1f m from its centre, r %.1f)" % [
+				Vector2(_MOORING.x - target.x, _MOORING.z - target.z).length(), radius])
 	if number == 3:
 		_check(target.is_equal_approx(_storm.final_zone_center) and radius == _storm.final_zone_radius,
 			"final target is revealed when its shrink starts")

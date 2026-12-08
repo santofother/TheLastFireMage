@@ -404,6 +404,10 @@ def recipes():
         "disguise_puff": lambda r: gain(sweep_noise(0.5, r, 4000.0, 800.0, 0.01, 1.8), 0.7),
         "rune_trigger": lambda r: mix(gain(crackle(0.8, r, 60.0), 0.8), gain(burst(0.4, r, 1500.0, 0.003, 2.0), 0.8)),
         "flare_pop": lambda r: mix(gain(burst(0.15, r, 5000.0, 0.001, 3.0), 0.8), gain(sweep_noise(1.2, r, 2500.0, 400.0, 0.02, 1.5), 0.6)),
+        # S21 phase 5
+        "boat_part": lambda r: mix(gain(burst(0.12, r, 900.0, 0.002, 2.5), 0.9), gain(chime([392.0, 587.3], 0.7, 2.0), 0.5)),
+        "boat_horn": lambda r: mix(gain(tone(110.0, 2.4, "saw", vib=0.15, vib_rate=3.0), 0.35),
+                                   gain(tone(164.8, 2.4, "saw", vib=0.15, vib_rate=3.0), 0.25)),
     }
 
 
