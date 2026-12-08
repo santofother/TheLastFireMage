@@ -12,7 +12,7 @@ Bindings from `the-last-fire-mage/project.godot`. Movement features below requir
 | Mantle a ledge | Jump toward it with Space while holding movement toward it; automatic grab/pull-up; press Space again in the air for a manual grab |
 | Interact | E |
 | Drop | G |
-| Primary action | Left mouse button |
+| Primary action | Left mouse button (while carrying: throw it; S21: a full bucket thrown at the fire wall holds the storm back) |
 | Ability 1 | Right mouse button or Q |
 | Ability 2 | F |
 | Launch a friend (S21) | Space while carrying a villager |
@@ -21,6 +21,10 @@ Bindings from `the-last-fire-mage/project.godot`. Movement features below requir
 | Whisper / shout (S21) | Hold Alt to whisper (short range), hold T to shout (long range) while talking |
 | Mage extras (S21) | 1 Ember Ears · 2 Disguise · 3 Fire rune · 4 Flare · 5 Creepy broadcast (the HUD shows which are ready) |
 | Dead: switch view (S21) | H switches between seagull and overhead (if the host allows both) |
+| Boat parts (S21) | E picks up a part crate; carry it to the mooring with the beacon. When the boat docks, stand on the mooring to escape |
+| Bucket (S21) | Carry a bucket into the sea or onto a mooring to fill it, then throw it (left mouse) at the fire wall |
+| Fish-slap ring (S21, lobby) | Left mouse button inside the rope ring on the quay slaps the player in front of you |
+| Ledge catch (S21) | Falling just short of a ledge while holding movement toward it pulls you up (host setting "Rooftop planks") |
 | Seagull (S21) | WASD fly · mouse look · Space up · Ctrl/C down · Shift fast · LMB squawk · E grab/drop a chicken · RMB poop on the Mage |
 | Push to talk | V |
 | Scoreboard | Tab |
@@ -37,5 +41,8 @@ The stamina bar is at the lower right during play, including **Explore Town**. A
 4. When the controller detects the edge within reach, it automatically pulls you onto the top.
 
 For a manual grab, release Space after jumping and press it again near the ledge; you can face the wall without holding movement. Manual grabs reach up to one metre above your airborne feet. Holding Space does not repeat a grab. Sprint is optional. Release crouch first. You must have room for your standing body above the ledge and a clear pull-up path. A tall wall, low overhead ceiling, or walking into a wall without jumping will not trigger a mantle.
+
+**Ledge catch (S21, host setting "Rooftop planks"):** if you jump short of a roof edge and start falling, keep holding
+movement toward the wall: a ledge 0.35–1 m above your feet pulls you up by itself. It still counts as your one pull-up.
 
 You get one pull-up per jump. There is no hanging, shimmying, ladder climbing, or repeated wall scaling. For longer gaps, build speed with Shift + W before jumping; takeoff momentum carries through the air.
