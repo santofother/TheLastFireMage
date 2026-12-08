@@ -102,6 +102,19 @@ MAGE}`. Sent as ints; only append.
   `alive_with_role(role)`, `BOT_ID_BASE`. `Net`: `is_server`, `is_online`, `sender_id`, `from_server`,
   `broadcast`. `RoleScenes`: role → ability scenes.
 
+## Host settings (S21, I18)
+`GameSettings` (`game/common/game_settings.gd`): `DEFS` entries have `id`, `label`, `tab` (`TABS`: Match · Mage ·
+Villagers · Firestorm · Dead players · World · Modifiers · Debug), `kind` (`mult` · `toggle` · `choice`), optional
+`default` (mult 1.0, toggle **on**, choice the first option), `options`, `group` (`GROUPS`: `one` = turning a member on
+turns the others off; `at_least_one` = the last member on can't be turned off), `group_options` (which choice options
+count as "on"), `help`, and for mults `targets`/`area`. `values` holds only non-default ids (`mults` is gone);
+read with `factor(id)`, `enabled(id)` (unknown ids count as on), `choice(id)`. The server applies changes with
+`set_value(id, v)` (enforces groups, returns the host notices), `reset_tab(tab)`, `reset()`; `MatchManager` broadcasts
+the whole dict (`_rpc_settings`, also in the late-join snapshot). CLI `--setting=id=value[,id=value]` (number or `150%`,
+on/off, option name), applied by the server's MatchManager at startup. The panel (`game/match/game_settings_panel.gd`)
+builds itself from `DEFS` (tabs, search across tabs, Reset tab/all). Every feature adds one toggle (plus its main
+numbers as mults) and reads it where it acts. `contract_test` checks every entry is well formed.
+
 ## Main
 `game/main.tscn`: WorldEnvironment (group `world_environment`) + Sun (group `sun`), `Map` (map scene
 instanced from `MAP_SCENE_PATH = res://game/map/town.tscn`, override `--map=`), `Players` + `PlayerSpawner`,
@@ -168,8 +181,10 @@ firestorm) or disconnected. The host lobby UI lives inside the match scene.
 Map scene root: Node3D with static geometry on layer 1, a baked `NavigationRegion3D` (chickens), no
 lighting. Marker nodes (Marker3D or any Node3D) in groups: `villager_spawn`, `mage_spawn`, `chicken_spawn`,
 `item_spawn`; hiding places are instances of `res://game/interact/hide_spot.tscn` (group `hide_spot`).
-`game/map/test_arena.tscn` is the small test map (stable, for tests); `town.tscn` is the real map (S05
-regenerates it; today it just wraps the test arena).
+`game/map/test_arena.tscn` is the small test map (stable, for tests); `town.tscn` is the real map: it wraps the
+generated `town_geometry.scn` and adds `SeaFloor` (S21, I19 fix: one collider 5 cm below the recovery shelf under all
+water, so nobody falls through the sea; `map_test` probes a 2 m grid over the town + 20 m). Keep hand-made additions in
+`town.tscn` so regenerating the geometry doesn't lose them.
 
 ## Chicken
 `ChickenManager` spawns `chicken.tscn` (`class_name Chicken`, layer 3, group `chickens`) via its own
@@ -284,12 +299,6 @@ always hands it back with `player.camera.make_current()`: Z toggles it any time;
 ## Approved for S21 (head-engineer decisions, S17, 2026-12-07)
 S21 (`docs/sessions/S21-backlog-build.md`) builds these without asking again. Move each line into its system's
 section above when it lands. Idea ids (I01…) are from `docs/design/ideas-backlog.md`.
-- **Settings (I18):** `GameSettings` DEFS entries gain `tab`, `kind` (`mult` · `toggle` · `choice`), `default`,
-  `options` (choice), `group` (exclusive) and `help`. `values` (id → Variant) replaces `mults` (keep `mults` as an
-  alias until every reader moved); `factor(id)`, `enabled(id)`, `choice(id)`. The server enforces exclusive groups
-  and broadcasts the whole dict (`MatchManager._rpc_settings`, also in the late-join snapshot). CLI
-  `--setting=id=value[,id=value]` (number, on/off, or option name). Tabs: Match · Mage · Villagers · Firestorm ·
-  Dead players · World · Modifiers · Debug. Every new feature adds one toggle (plus its main numbers as mults).
 - **InputMap additions:** `mage_extra_1`…`mage_extra_5` (keys 1–5), `voice_whisper` (hold Alt), `voice_shout`
   (hold T), `spectate_switch` (H, while dead: seagull ↔ overhead). Chicken hat (I22) reuses `ability_1` (Q/RMB)
   for a villager carrying a chicken; launch-a-friend (I16) reuses `jump` while carrying a villager. Update

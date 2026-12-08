@@ -127,7 +127,12 @@ func _ready() -> void:
 	_layout_lobby()
 	_settings_panel = preload("res://game/match/game_settings_panel.gd").new()
 	_settings_panel.changed.connect(_on_settings_changed)
+	_settings_panel.reset_requested.connect(_on_settings_reset)
 	$UI.add_child(_settings_panel)
+	# S21 (I18): `--setting=id=value[,id=value]`; the server's values reach clients in the broadcast/snapshot.
+	if NetworkManager.args.has("setting"):
+		GameSettings.apply_cli(String(NetworkManager.args["setting"]))
+		_settings_panel.show_values(GameSettings.values)
 	_settings_btn = Button.new()
 	_settings_btn.text = "GAME SETTINGS"
 	_settings_btn.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
@@ -440,7 +445,7 @@ func _send_snapshots() -> void:
 		if Players.get_player(id) == null or not multiplayer.get_peers().has(id):
 			continue
 		_rpc_mage_count.rpc_id(id, mage_count)
-		_rpc_settings.rpc_id(id, GameSettings.mults)
+		_rpc_settings.rpc_id(id, GameSettings.values)
 		_rpc_snapshot.rpc_id(id, roles, mage_id, phase, time_left, _winner, _reason)
 		_snapshots.erase(id)
 
@@ -534,16 +539,33 @@ func _rpc_mage_count(count: int) -> void:
 	mage_count = clampi(count, 1, MAX_MAGES)
 
 
+## Every peer: the host's full settings dict (GameSettings.values).
 @rpc("authority", "call_local", "reliable")
-func _rpc_settings(mults: Dictionary) -> void:
-	GameSettings.set_mults(mults)
+func _rpc_settings(vals: Dictionary) -> void:
+	GameSettings.set_values(vals)
 	if _settings_panel:
-		_settings_panel.show_mults(mults)
+		_settings_panel.show_values(GameSettings.values)
 
 
-func _on_settings_changed(mults: Dictionary) -> void:
+## NET: server (the host's own panel). Applies one setting, enforces its group, tells everyone.
+func _on_settings_changed(id: String, value: Variant) -> void:
 	if Net.is_server(self) and phase == Enums.Phase.LOBBY:
-		Net.broadcast(self, &"_rpc_settings", [mults])
+		var notices := GameSettings.set_value(StringName(id), value)
+		Net.broadcast(self, &"_rpc_settings", [GameSettings.values])
+		if not notices.is_empty() and _settings_panel:
+			_settings_panel.show_notice("\n".join(notices))
+	elif _settings_panel:
+		_settings_panel.show_values(GameSettings.values)
+
+
+## NET: server. RESET TAB (tab name) / RESET ALL ("").
+func _on_settings_reset(tab: String) -> void:
+	if Net.is_server(self) and phase == Enums.Phase.LOBBY:
+		if tab.is_empty():
+			GameSettings.reset()
+		else:
+			GameSettings.reset_tab(tab)
+		Net.broadcast(self, &"_rpc_settings", [GameSettings.values])
 
 
 func _on_mage_count_changed(value: float) -> void:

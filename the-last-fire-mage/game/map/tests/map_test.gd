@@ -143,6 +143,7 @@ func _run() -> void:
 
 
 func _contracts() -> void:
+	_sea_floor()
 	_check(_town.get_meta("layout_version") == "salmara-party-walls-v5", "new village is the production town")
 	var apron := _town.find_child("MarketApron", true, false) as StaticBody3D
 	var quay := _town.find_child("QuayDeck", true, false) as StaticBody3D
@@ -343,6 +344,21 @@ func _coverage() -> void:
 		for i in mini(8, missing.size()):
 			print("[Map] Uncovered feet ", missing[i])
 	_check(missing.is_empty(), "sampled street, floor, roof, deck and recovery shelf positions have Fire Wave coverage")
+
+
+## S21 (I19 fix): probes on a 2 m grid over the town rectangle + 20 m margin must all land on a floor above
+## the player's void height (only the recovery shelf had a floor before; players fell through the sea).
+func _sea_floor() -> void:
+	var void_y := (load("res://game/player/tuning_villager.tres") as PlayerTuning).void_height
+	var holes: Array[Vector2] = []
+	for x in range(-54, 55, 2):
+		for z in range(-90, 97, 2):
+			var hit := _ray(Vector3(x, 80, z), Vector3(x, void_y, z))
+			if hit.is_empty():
+				holes.append(Vector2(x, z))
+	if not holes.is_empty():
+		print("[Map] Sea holes: ", holes.size(), " first ", holes.slice(0, 6))
+	_check(holes.is_empty(), "no probe over the town + 20 m of sea falls to void_height")
 
 
 func _water_return() -> void:

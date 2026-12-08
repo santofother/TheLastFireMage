@@ -63,6 +63,9 @@ func _sample(row: int, column: int, mage: CapsuleShape3D, villager: CapsuleShape
 		ray.from.y = feet.y - 0.025
 		if (hit.normal as Vector3).y < 0.707 or _inside_crate(feet) or not _clear(feet, villager):
 			continue
+		# FIX(S21, Claude): the open-sea floor (I19 fall-through fix) is not a hiding surface; map_test probes it.
+		if (hit.collider as Node).name == &"SeaFloor":
+			continue
 		_cells[cell].append(_positions.size())
 		_positions.append(feet)
 		_indices.append(cell)

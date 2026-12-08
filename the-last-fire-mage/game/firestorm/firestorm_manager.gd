@@ -98,6 +98,9 @@ func _on_phase(phase: int, duration: float) -> void:
 		return
 	if not Net.is_server(self) or duration <= 0.0 or tuning.start_time >= duration:
 		return
+	if not GameSettings.enabled(&"storm_on"): # S21 (I18 Debug): host can switch the storm off for testing
+		print("[Storm] off (host setting)")
+		return
 
 	var main := GameEvents.system(&"main")
 	var map: Node3D = main.get_map() if main else null

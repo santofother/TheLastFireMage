@@ -37,6 +37,8 @@ func _run() -> void:
 	for g in [&"villager_spawn", &"mage_spawn", &"chicken_spawn", &"item_spawn", &"hide_spot"]:
 		_check(not get_tree().get_nodes_in_group(g).is_empty(), "map markers: %s" % g)
 
+	_check_settings()
+
 	var port := int(NetworkManager.args.get("port", 24695))
 	_check(NetworkManager.host_enet(port) == OK, "host on port %d" % port)
 	for i in 10:
@@ -80,6 +82,24 @@ func _run() -> void:
 	await get_tree().process_frame
 	_check(p.is_alive and _events.has("player_revived") and p.collision_layer == 2, "revive event")
 	_finish()
+
+
+## S21 (I18): every GameSettings entry is well formed, so the host panel can build itself from DEFS.
+func _check_settings() -> void:
+	var ids := {}
+	var bad := []
+	for d in GameSettings.DEFS:
+		var id := String(d.get("id", ""))
+		var kind := String(d.get("kind", ""))
+		var ok := not id.is_empty() and not ids.has(id) and String(d.get("tab", "")) in GameSettings.TABS \
+			and kind in ["mult", "toggle", "choice"] and not String(d.get("label", "")).is_empty()
+		ok = ok and (kind != "choice" or not Array(d.get("options", [])).is_empty())
+		ok = ok and (not d.has("group") or GameSettings.GROUPS.has(d["group"]))
+		ok = ok and (kind != "mult" or d.has("targets"))
+		ids[id] = true
+		if not ok:
+			bad.append(id)
+	_check(bad.is_empty(), "settings DEFS well formed (bad: %s)" % [bad])
 
 
 func _finish() -> void:
