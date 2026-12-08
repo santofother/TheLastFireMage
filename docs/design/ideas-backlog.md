@@ -1,6 +1,8 @@
 # Ideas backlog — plan for later implementation
-Status: **approved by the user as a backlog (2026-12-07), not scheduled yet.** S17 (playtest triage) turns these
-into session cards, after the P1 playtest fixes. Nothing here is a contract until it is in `docs/ARCHITECTURE.md`.
+Status: **approved by the user as a backlog (2026-12-07). Scheduled by S17 (2026-12-07): the user asked for one
+session that builds it all, so every idea below is a step of `docs/sessions/S21-backlog-build.md`** (marked
+"Card (S17)" under each idea; the ⚠ decisions are in `docs/ARCHITECTURE.md` §"Approved for S21"). Art and release
+prep are `S22-art-pipeline.md` and `S23-release-prep.md`. Nothing here is a contract until it is in `docs/ARCHITECTURE.md`.
 Numbers are `(guess)` starting points. Each idea names the systems it touches so S17 can avoid two cards
 editing the same files at once.
 
@@ -15,6 +17,7 @@ turned on/off, and its main numbers tuned, from the host stall. That makes featu
 ## 0. Foundation (do these first)
 
 ### I18 — Host settings overhaul: tabs, search, toggles, exclusive groups · M ⚠
+- **Card (S17):** `docs/sessions/S21-backlog-build.md` phase 0.
 - **What:** The host settings panel gets **tabs** (suggested: Match · Mage · Villagers · Firestorm · Dead players ·
   World · Modifiers · Debug) and a **search bar** that filters across all tabs by label. Besides today's
   percentage sliders, settings can be **on/off toggles** and **choices** (dropdown). Some settings belong to a
@@ -31,6 +34,7 @@ turned on/off, and its main numbers tuned, from the host stall. That makes featu
 - **Absorbs I09:** round modifiers become the "Modifiers" tab (exclusive groups where two can't mix).
 
 ### I19 — Water, sea and world edge · M (fix part: S, do first)
+- **Card (S17):** `docs/sessions/S21-backlog-build.md` phase 0 (fix) + 2 (waves, scenery, edge). Its open questions are decided in the card.
 - **Fix (priority bug):** some spots in the water under/around the town let players fall through the world and
   respawn at the centre (`player.gd` teleports to `respawn_height` below `void_height`). **Cause (scanned
   2026-12-07):** the only floor under the sea (surface −2.2 m) is `Town/RecoveryShelf` (x −33..33, z 36..75, at
@@ -48,6 +52,7 @@ turned on/off, and its main numbers tuned, from the host stall. That makes featu
 ## A. Villager objectives (give villagers a reason to take risks)
 
 ### I01 — Escape boat at the docks · L ⚠
+- **Card (S17):** `docs/sessions/S21-backlog-build.md` phase 5. Its open questions are decided in the card.
 - **What:** A half-built boat sits at the docks. Boat parts (oar, sail, rope, plank; 4–6 parts (guess)) spawn
   around the town. Villagers carry them to the boat. When every part is in, the boat launches after a short
   countdown, and villagers standing on board escape. A second way for villagers to win.
@@ -72,6 +77,7 @@ turned on/off, and its main numbers tuned, from the host stall. That makes featu
   Mage keep hunting whoever missed the boat? Can the Mage burn a delivered part?
 
 ### I02 — Bucket brigade · M ⚠
+- **Card (S17):** `docs/sessions/S21-backlog-build.md` phase 5. Its open questions are decided in the card.
 - **What:** Buckets near the sea and the wells. Fill one, carry it (slow, sloshing), throw it at the storm edge
   to delay the next shrink by a few seconds (5 s per bucket (guess), capped per stage). Two villagers carrying
   one big tub move faster.
@@ -81,6 +87,7 @@ turned on/off, and its main numbers tuned, from the host stall. That makes featu
 - **Open:** Delay the timer, or push back one section of the edge? (Delay is far simpler with ring zones.)
 
 ### I03 — Chicken coop + chicken throw · S
+- **Card (S17):** `docs/sessions/S21-backlog-build.md` phase 1. Its open questions are decided in the card.
 - **What:** A coop in town. A chicken put in the coop is safe from the Mage for the rest of the round and
   scores villager points (10 (guess)). Throwing a carried chicken at the Mage counts as a stun source.
 - **Why:** Gives the chicken objective an end point; throwing a chicken at a fire mage is funny.
@@ -91,6 +98,7 @@ turned on/off, and its main numbers tuned, from the host stall. That makes featu
 ## B. Voice as a mechanic
 
 ### I04 — Whisper / shout · M ⚠
+- **Card (S17):** `docs/sessions/S21-backlog-build.md` phase 3. Its open questions are decided in the card.
 - **What:** Hold a whisper key: range about 5 m. Hold a shout key: range about 40 m, but every Mage briefly sees a
   sound ring where you are.
 - **Build:** `core/voice_manager.gd` needs a per-speaker range multiplier sent in the packet (the `group`
@@ -101,12 +109,14 @@ turned on/off, and its main numbers tuned, from the host stall. That makes featu
   Both work with push-to-talk V.)
 
 ### I05 — Mage ability "Ember Ears" · S ⚠
+- **Card (S17):** `docs/sessions/S21-backlog-build.md` phase 3.
 - **What:** For 6 s (guess), villager voices reach the Mage from 2× as far away, with stronger left/right
   direction. Cooldown 40 s (guess). Talking becomes a real risk.
 - **Build:** mostly local on the Mage's client (raise listener gain/range for villager speakers through a
   `core` hook such as `set_listener_range_mult`) ⚠. Server only validates the cooldown. Needs a key: see I14.
 
 ### I06 — Hiding muffles your voice · S
+- **Card (S17):** `docs/sessions/S21-backlog-build.md` phase 1.
 - **What:** Inside a barrel or hide spot your voice is muffled (low-pass, -6 dB) but still audible. Panicking
   in a barrel can give you away.
 - **Build:** each client applies `VoiceManager.set_speaker_effect(peer, "muffle", ...)` when that player's synced
@@ -115,6 +125,7 @@ turned on/off, and its main numbers tuned, from the host stall. That makes featu
 ## C. Dead players
 
 ### I07 — Seagull spectators (a choice next to the overhead spectator area) · L ⚠
+- **Card (S17):** `docs/sessions/S21-backlog-build.md` phase 3.
 - **User decision 2026-12-07:** seagulls and the overhead spectator area are **both kept as options each dead
   player chooses** (pick on death, switch any time while dead). The host can disable either one (I18, "Dead
   players" tab).
@@ -128,6 +139,7 @@ turned on/off, and its main numbers tuned, from the host stall. That makes featu
   Spectator contract change ⚠.
 
 ### I08 — Chicken rebirth · M
+- **Card (S17):** `docs/sessions/S21-backlog-build.md` phase 6.
 - **What:** Ship as a **round modifier** (I09), not instead of seagulls: dead villagers respawn as chickens.
   They cluck (decoy noise) but if the Mage kills them the Mage gains power. Being a pest is a gamble.
 - **Build:** a player-controlled chicken skin in `RoleScenes`; reuse chicken noise; `PowerManager` counts the
@@ -136,6 +148,7 @@ turned on/off, and its main numbers tuned, from the host stall. That makes featu
 ## D. Round variety
 
 ### I09 — Round modifiers · M (now part of I18's "Modifiers" tab)
+- **Card (S17):** `docs/sessions/S21-backlog-build.md` phase 2.
 - **What:** The host picks modifiers in the host settings Modifiers tab, or "Random". Starter set: Chicken Chaos (50
   chickens), Fog Night, Low Gravity, Tiny Mage, Last Villager Gets Wings, Chicken Rebirth (I08).
 - **Build:** `game/modifiers/`: a `RoundModifier` resource that patches tuning resources at round start and
@@ -143,6 +156,7 @@ turned on/off, and its main numbers tuned, from the host stall. That makes featu
   modifier name at round start.
 
 ### I10 — Mid-match events · M (each)
+- **Card (S17):** `docs/sessions/S21-backlog-build.md` phase 6.
 - **What:** One random event per round (at 3:00 (guess)), with a 10 s warning:
   - **High tide:** the lowest streets flood. Slow, loud and splashy, footsteps get louder.
   - **Fog bank:** visibility drops to about 20 m for 45 s.
@@ -153,6 +167,7 @@ turned on/off, and its main numbers tuned, from the host stall. That makes featu
 ## E. Post-round awards
 
 ### I11 — Awards screen · S
+- **Card (S17):** `docs/sessions/S21-backlog-build.md` phase 1.
 - **What:** 3–4 awards on the results screen each round: Longest Fall, Chicken Hoarder, Loudest Scream, Closest
   Escape (survived with < 10 HP), Mage's Favourite Victim (killed first the most), Most Slapped.
 - **Build:** server tally in `ScoringManager` (or `game/telemetry/`) from existing GameEvents. Loudest scream:
@@ -161,18 +176,21 @@ turned on/off, and its main numbers tuned, from the host stall. That makes featu
 ## F. Mage feel and balance
 
 ### I12 — The Mage shows its power · S
+- **Card (S17):** `docs/sessions/S21-backlog-build.md` phase 1.
 - **What:** Tier 1: faint rune sparks. Tier 2: scorched footprints that fade after 8 s. Tier 3: rune trail +
   louder hum. Tier 4: heat shimmer around the body. Villagers can track a strong Mage, which balances the
   snowball.
 - **Build:** local visuals/audio from `power_changed` (mage scene + `audio_director`). No netcode.
 
 ### I13 — Last Stand · S
+- **Card (S17):** `docs/sessions/S21-backlog-build.md` phase 1.
 - **What:** When one villager is left: +15 % speed (guess), a short stinger, and every dead player hears them
   at any distance (they cheer them on).
 - **Build:** server detects it in `MatchManager` → `Player.set_speed_modifier`; voice via the `voice_rules`
   table. Audio stinger.
 
 ### I14 — Fire-trap rune · M ⚠
+- **Card (S17):** `docs/sessions/S21-backlog-build.md` phase 4.
 - **What:** Unlocks at tier 2. The Mage places a glowing rune on the ground (max 2). A villager stepping on it is
   slowed and burned for a moment.
 - **Build:** `MageAbilities` new ability; `ability_3` (R) already exists in the InputMap; deciding which Mage extras share R, or need another key, is ⚠
@@ -180,6 +198,7 @@ turned on/off, and its main numbers tuned, from the host stall. That makes featu
   GDD says power only upgrades damage/range/spread, so unlocking abilities by tier is a design change ⚠.
 
 ### I15 — Flare · S ⚠
+- **Card (S17):** `docs/sessions/S21-backlog-build.md` phase 4.
 - **What:** Unlocks at tier 3. Throw a flare: villagers within 8 m (guess) glow through walls for 3 s.
   Counters permanent hiding.
 - **Build:** same as I14 (new key, design change).
@@ -187,11 +206,13 @@ turned on/off, and its main numbers tuned, from the host stall. That makes featu
 ## G. Slapstick physics (builds on funky physics)
 
 ### I16 — Boost / launch a friend · S
+- **Card (S17):** `docs/sessions/S21-backlog-build.md` phase 2.
 - **What:** A villager grabbing another villager (already allowed) presses jump to launch them up and forward.
   Good aim gets a friend onto a roof; a bad throw sends them into the sea.
 - **Build:** `FunkyManager` server `request_launch` (cooldown, max height); reuses the flung-body code.
 
 ### I17 — Juice: ragdoll + hit feel · S
+- **Card (S17):** `docs/sessions/S21-backlog-build.md` phase 1.
 - **What:** Ragdoll on stun and on death (the `RagdollRig` already exists), a short local freeze + camera kick when
   the knife hits, and a screen pulse when you take damage.
 - **Build:** local only. Never change `Engine.time_scale` (it's multiplayer); pause the animation and shake the
@@ -200,6 +221,7 @@ turned on/off, and its main numbers tuned, from the host stall. That makes featu
 ## H. Second batch (liked by the user, 2026-12-07)
 
 ### I20 — Human cannonball (harbor cannon) · M
+- **Card (S17):** `docs/sessions/S21-backlog-build.md` phase 2. Its open questions are decided in the card.
 - **What:** A cannon on the harbor wall. One villager climbs in, a second villager aims and fires. The
   cannonball villager flies across the town (great escape) and stuns the Mage on a hit (flops on landing,
   fall damage reduced). Needs two players, so it needs talking.
@@ -208,6 +230,7 @@ turned on/off, and its main numbers tuned, from the host stall. That makes featu
 - **Open:** Can the Mage climb in too (a Mage cannonball)?
 
 ### I21 — Day to night · M
+- **Card (S17):** `docs/sessions/S21-backlog-build.md` phase 2.
 - **What:** The round starts in bright morning sun and ends at dusk/night as the storm closes in: sun angle, sky
   colour, fog and lights (lanterns and windows switch on) follow round progress. The fire glows more at night.
 - **Build:** local `WorldEnvironment` + sun driven by match time (every peer already knows it); lantern lights
@@ -215,49 +238,65 @@ turned on/off, and its main numbers tuned, from the host stall. That makes featu
 - **Setting:** on/off + "start time / end time".
 
 ### I22 — Chicken hat · S
+- **Card (S17):** `docs/sessions/S21-backlog-build.md` phase 2.
 - **What:** A villager can lift a carried chicken onto their head. From far away (> 15 m (guess)) they look like
   a chicken: shown as a chicken shape to the Mage. Moving fast breaks the disguise. Terrible disguise, which is
   the joke.
 - **Build:** carry state `on_head` (S10 carry); the Mage's client swaps the far-away look (local LOD trick).
 
 ### I23 — Mage disguise · M ⚠
+- **Card (S17):** `docs/sessions/S21-backlog-build.md` phase 4.
 - **What:** The Mage looks like a villager for 8 s (guess), cooldown 45 s. The Mage stays 1.4 m tall, so sharp
   eyes can spot it. Attacking ends the disguise.
 - **Build:** synced `disguised` flag (server), the villager skin shown on all clients. Needs the ability key ⚠
   (shared with I05, I14, I15: decide one key layout for all Mage extras).
 
 ### I24 — Ember mark (unlocks at Mage tier 3) · S
+- **Card (S17):** `docs/sessions/S21-backlog-build.md` phase 4.
 - **What:** From **power tier 3** (user decision), a villager hit by the Mage leaves glowing embers behind them for
   10 s (guess), so a wounded villager is easy to follow.
 - **Build:** server sets `ember_until` on the hit player (synced); local trail particles. Unlock read from
   `PowerManager.current_tier()`.
 
 ### I25 — Creepy broadcast · S
+- **Card (S17):** `docs/sessions/S21-backlog-build.md` phase 3.
 - **What:** Once per round, the Mage holds a key and speaks to every villager at once, wherever they are, with a
   faint eerie echo. Villagers see a "the Mage is speaking" marker.
 - **Build:** voice rule: the Mage's group heard globally for up to 10 s (`voice_rules` table); a one-shot
   server-tracked charge. Key ⚠ (same Mage key layout).
 
 ### I26 — Last words · S
+- **Card (S17):** `docs/sessions/S21-backlog-build.md` phase 1.
 - **What:** When you die, for 3 s everyone hears you, at any distance.
 - **Build:** server opens a 3 s global voice rule for the dead peer, then moves them to the `dead` group.
 
 ### I27 — Champion's crown · S
+- **Card (S17):** `docs/sessions/S21-backlog-build.md` phase 1.
 - **What:** Whoever leads the party scoreboard wears a crown in the next round, visible to everyone. Everyone
   wants to take them out.
 - **Build:** `ScoringManager` marks the leader; a hat attachment on the player skin (wardrobe system).
 
 ### I28 — Lobby games · M
+- **Card (S17):** `docs/sessions/S21-backlog-build.md` phase 6.
 - **What:** Things to do on the docks while waiting: a fish-slap ring (knock others into the sea), a trampoline
   height record board, maybe a chicken-catching race. Records last for the session.
 - **Build:** `game/lobby/` (lobby is already playable with fish and a trampoline); records kept by the server.
 
 ### I29 — Rejoin a running match · M ⚠
+- **Card (S17):** `docs/sessions/S21-backlog-build.md` phase 3.
 - **What:** If you disconnect, or join late, you can join a match already running. You come in as a dead player
   (seagull or overhead spectator, your choice) and play normally from the next round. A disconnected player who
   comes back keeps their party score.
 - **Build:** `NetworkManager` + `MatchManager` allow joins outside LOBBY ⚠; the spawner sends current match
   state to the joiner; score kept by name/Steam id.
+
+## I. From the P1 playtest notes (added by S17)
+
+### I30 — Storm compass · S
+- **What:** When you're outside the next ring, a small screen-edge arrow points at the safe zone with the distance
+  and "fire reaches you in N s". P1: "better timing indicators about the fire and when you'll start to take damage".
+- **Build:** local HUD from `FirestormManager` (zone, target ring, shrink speed). Setting `storm_compass`.
+- **Card (S17):** `docs/sessions/S21-backlog-build.md` phase 1.
 
 ---
 

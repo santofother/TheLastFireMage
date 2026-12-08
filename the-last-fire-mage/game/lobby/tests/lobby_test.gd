@@ -67,7 +67,8 @@ func _host_flow() -> void:
 	menu.call(&"_on_start_round")
 	_check(_lobby.countdown_left > 2.0, "start counts down")
 	_check(_match.phase == Enums.Phase.LOBBY, "round waits for the countdown")
-	_check(await _until(func() -> bool: return _match.phase == Enums.Phase.ROLE_REVEAL, 300), "round starts after the countdown")
+	# FIX(S17, Claude): ROLE_REVEAL is now a zero-length pulse, so poll for "round started" instead.
+	_check(await _until(func() -> bool: return _match.phase != Enums.Phase.LOBBY, 300), "round starts after the countdown")
 	await _ticks(5)
 	var stall := _lobby.get_node(^"HostStall") as Node3D
 	_check(not _lobby.active and not stall.visible and not stall.can_process(), "stalls pack away for the round")
@@ -112,7 +113,7 @@ func _client_flow() -> void:
 	driver.next["primary_pressed"] = true
 	_check(await _until(func() -> bool: return host_player.carried_by_id == 0, 180), "I threw the host")
 	_check(await _until(func() -> bool: return _lobby.countdown_left > 0.0, 1200), "I see the start countdown")
-	_check(await _until(func() -> bool: return _match.phase == Enums.Phase.ROLE_REVEAL, 400), "round starts for me too")
+	_check(await _until(func() -> bool: return _match.phase != Enums.Phase.LOBBY, 400), "round starts for me too") # FIX(S17, Claude)
 	await _ticks(5)
 	_check(not _lobby.active and not (_lobby.get_node(^"WardrobeStall") as Node3D).visible, "stalls pack away for me")
 	print("[TEST] LOBBY CLIENT PASSED" if _fails == 0 else "[TEST] LOBBY CLIENT FAILED (%d)" % _fails)

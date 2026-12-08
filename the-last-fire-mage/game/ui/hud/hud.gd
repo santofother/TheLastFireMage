@@ -1,4 +1,4 @@
-## In-round presentation. Owner: S08. Public API: GameEvents.system(&"hud").
+## In-round presentation. Owner: S08. Public API: GameEvents.system(&"hud"), `round_end` (S17 RoundEndPanel).
 ## Reads events and replicated state; never changes gameplay. NET: local on every peer.
 class_name Hud
 extends CanvasLayer
@@ -35,7 +35,11 @@ var _next_left := 0.0 ## seconds until the next shrink begins (0 = none schedule
 var _flash_clock := 0.0 ## storm status is shown for STORM_FLASH_ON s every STORM_FLASH_EVERY s, from this clock
 const STORM_FLASH_EVERY := 30.0 ## TUNE: s between storm status flashes
 const STORM_FLASH_ON := 3.0 ## TUNE: s each flash stays on screen
+const ROLE_BANNER_TIME := 5.0 ## TUNE: s the small "you are ..." banner shows when a round starts (S17: no reveal screen)
+var _banner_left := 0.0
 var _result := ""
+## S17: results countdown + NEXT ROUND / END GAME / PLAY AGAIN / LEAVE buttons (also shown on the docks).
+var round_end: RoundEndPanel
 var _local: Node
 var _poll := 0.0
 
@@ -79,7 +83,7 @@ func _build() -> void:
 	_root.add_child(_blind)
 	_label("Phase", Rect2(.34, .035, .32, .08), 28, HORIZONTAL_ALIGNMENT_CENTER)
 	_label("Role", Rect2(.035, .05, .27, .09), 26)
-	_label("Reveal", Rect2(.2, .32, .6, .16), 38, HORIZONTAL_ALIGNMENT_CENTER)
+	_label("Reveal", Rect2(.25, .19, .5, .06), 24, HORIZONTAL_ALIGNMENT_CENTER) # S17: small role banner, not a screen
 	_label("Blind", Rect2(.2, .5, .6, .16), 24, HORIZONTAL_ALIGNMENT_CENTER)
 	_label("Warning", Rect2(.3, .12, .4, .06), 18, HORIZONTAL_ALIGNMENT_CENTER)
 	_label("Feed", Rect2(.71, .05, .26, .23), 18, HORIZONTAL_ALIGNMENT_RIGHT)
@@ -123,6 +127,8 @@ func _build() -> void:
 	_root.resized.connect(_layout_meter)
 	_build_stamina()
 	_build_status()
+	round_end = RoundEndPanel.new()
+	add_child(round_end)
 
 # Centre-screen state line + bar: revive progress (reviver), bleed-out clock (downed), stun.
 func _build_status() -> void:
@@ -246,6 +252,7 @@ func _label(key: String, rect: Rect2, size: int, align: HorizontalAlignment = HO
 func _process(delta: float) -> void:
 	_remaining = maxf(0, _remaining - delta)
 	_warning_left = maxf(0, _warning_left - delta)
+	_banner_left = maxf(0, _banner_left - delta)
 	_next_left = maxf(0, _next_left - delta)
 	_flash_clock += delta
 	for entry in _feed:
@@ -287,6 +294,10 @@ func _on_role(id: int, role: int) -> void:
 func _on_phase(phase: int, duration: float) -> void:
 	_phase = phase
 	_remaining = duration
+	if phase == Enums.Phase.HEAD_START:
+		_banner_left = ROLE_BANNER_TIME
+	elif phase != Enums.Phase.HUNT:
+		_banner_left = 0.0
 	if phase == Enums.Phase.LOBBY or phase == Enums.Phase.ROLE_REVEAL:
 		_dead.clear()
 		_kills.clear()
@@ -384,9 +395,10 @@ func _refresh() -> void:
 	var seconds := ceili(_remaining)
 	_labels.Phase.text = "%s  ·  %02d:%02d" % [Enums.phase_name(_phase).replace("HeadStart", "HEAD START").replace("RoleReveal", "ROLE REVEAL").to_upper(), seconds / 60, seconds % 60]
 	_labels.Role.text = "YOU ARE THE %s" % Enums.role_name(_role).to_upper()
-	_labels.Reveal.text = _labels.Role.text if _phase == Enums.Phase.ROLE_REVEAL else ""
+	_labels.Reveal.text = _role_banner()
+	_labels.Reveal.modulate.a = clampf(_banner_left, 0.0, 1.0)
 	_blind.visible = _role == Enums.Role.MAGE and _phase in [Enums.Phase.ROLE_REVEAL, Enums.Phase.HEAD_START]
-	_labels.Blind.text = "YOU ARE BLINDED\nVillagers are hiding. Hunt begins in %d s" % seconds if _blind.visible else ""
+	_labels.Blind.text = "YOU ARE THE MAGE · BLINDED\nVillagers are hiding. Hunt begins in %d s" % seconds if _blind.visible else ""
 	var health := _local.get_node_or_null("Health") as Health if is_instance_valid(_local) else null
 	_health_meter.visible = health != null
 	_labels.Health.visible = health != null
@@ -397,8 +409,8 @@ func _refresh() -> void:
 	var mage := _role == Enums.Role.MAGE
 	_labels.Power.visible = mage
 	_meter.visible = mage
-	_labels.Cooldowns.visible = mage
-	_labels.Carry.visible = _role == Enums.Role.VILLAGER
+	_labels.Cooldowns.visible = mage and _phase != Enums.Phase.RESULTS # S17: room for the round-end buttons
+	_labels.Carry.visible = _role == Enums.Role.VILLAGER and _phase != Enums.Phase.RESULTS
 	_labels.Carry.text = "CARRYING · %s" % String(_carry).capitalize() if _carry != &"" else "HANDS EMPTY"
 	_labels.Power.text = "POWER %.1f · TIER %d · ×%.2f" % [_power, _tier + 1, _multiplier]
 	if _power < _required:
@@ -429,6 +441,14 @@ func _refresh() -> void:
 	_labels.Scoreboard.text = "SCOREBOARD\n\n" + _summary()
 	_labels.Results.visible = not _result.is_empty()
 	_labels.Results.text = _result + "\n\n" + _summary()
+
+## S17: one non-blocking line at round start instead of the old ROLE_REVEAL screen. The blinded mage
+## reads its role on the blind screen, so the banner is for villagers.
+func _role_banner() -> String:
+	if _banner_left <= 0 or _role != Enums.Role.VILLAGER:
+		return ""
+	return "YOU ARE A VILLAGER · HIDE BEFORE THE MAGE WAKES"
+
 
 ## Short display names of the inputs bound to an action, e.g. "RMB/Q".
 func _key_names(action: StringName) -> String:

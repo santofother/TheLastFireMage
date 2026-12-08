@@ -22,6 +22,7 @@ var _join_lobby_btn: Button
 var _host_lan_btn: Button
 var _join_ip_btn: Button
 var _leave_btn: Button
+var _end_game_btn: Button # FIX(S17, Claude): P1 "host can end game" during a round
 var _start_round_btn: Button # funky-physics: host starts the docks lobby from anywhere
 var _port_edit: LineEdit
 var _ip_edit: LineEdit
@@ -147,6 +148,13 @@ func _on_leave() -> void:
 	NetworkManager.leave("Left game")
 
 
+func _on_end_game() -> void:
+	_show(false)
+	var match_system := GameEvents.system(&"match")
+	if match_system and match_system.has_method(&"end_game"):
+		match_system.end_game()
+
+
 func _on_session_started() -> void:
 	_show(false)
 
@@ -188,6 +196,9 @@ func _refresh_buttons() -> void:
 		var match_system := GameEvents.system(&"match")
 		_start_round_btn.visible = in_s and Net.is_server(self) and match_system != null \
 			and match_system.phase == Enums.Phase.LOBBY and GameEvents.system(&"lobby") != null
+	if _end_game_btn:
+		var match_now := GameEvents.system(&"match")
+		_end_game_btn.visible = in_s and Net.is_server(self) and match_now != null and match_now.phase != Enums.Phase.LOBBY
 
 
 # ---------------------------------------------------------------- settings
@@ -379,6 +390,8 @@ func _build_ui() -> void:
 	_start_round_btn = _button("START ROUND", _on_start_round)
 	UiStyle.style_primary(_start_round_btn, 22)
 	v.add_child(_start_round_btn)
+	_end_game_btn = _button("END GAME · BACK TO DOCKS", _on_end_game)
+	v.add_child(_end_game_btn)
 	_leave_btn = _button("LEAVE GAME", _on_leave)
 	v.add_child(_leave_btn)
 	_status = UiStyle.footer("Ready", 15)

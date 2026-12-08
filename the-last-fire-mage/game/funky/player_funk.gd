@@ -11,6 +11,8 @@ extends Node
 ## Public API: `begin_flop(seconds, impulse, voluntary)` (owner), `carry_point(carrier)`, `ragdoll()`,
 ## `grab_area` (the "Grab" Interactable), `send_carried_to(peer_id)` (server, late joiners).
 
+const HELD_GAP := 0.05 ## TUNE(S17): m between the carrier's capsule and a held player's capsule
+
 var _player: Player
 ## The Interactable other players press E on to pick this player up.
 var grab_area: Interactable
@@ -304,7 +306,19 @@ func after_move(approach: Vector3, flying: bool) -> void:
 
 ## Where a held player's hips go: just above the carrier's hands.
 func carry_point(carrier: Player) -> Vector3:
-	return carrier.carry_socket.global_position + Vector3.UP * _tuning().carry_lift
+	var point := carrier.carry_socket.global_position + Vector3.UP * _tuning().carry_lift
+	# FIX(S17, Claude): P1 "held things phase through the body". The hands are ~0.35 m ahead, so a held body
+	# (0.3 m capsule) sat half inside the carrier. Push it out until the two capsules just clear.
+	var forward := point - carrier.global_position
+	forward.y = 0.0
+	if forward.length_squared() < 0.0001:
+		forward = -carrier.global_basis.z
+	forward = forward.normalized()
+	var need := carrier.tuning.radius + _player.tuning.radius + HELD_GAP
+	var ahead := (point - carrier.global_position).dot(forward)
+	if ahead < need:
+		point += forward * (need - ahead)
+	return point
 
 
 ## NET: remote peers. Glues a held player to the carrier's hands as this peer sees them.

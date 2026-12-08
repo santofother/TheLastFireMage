@@ -35,6 +35,7 @@ const PICKUP_GRIP_TIME := 0.72
 # Chicken root offset from the hand midpoint, skeleton space (+Z forward), and pickup floor correction.
 const PROP_ROOT_OFFSET := Vector3(0.0, -0.18, 0.12)
 const GROUND_GRIP_CORRECTION := 0.06113556
+const CARRY_CLEARANCE := 0.15 # TUNE(S17): m between the body capsule and a carried item's centre (items are ~0.2 m)
 
 const BLEND_TIME := 0.12 # TUNE: crossfade between clips
 const IDLE_SPEED := 0.15 # TUNE: below this the character stands still
@@ -216,8 +217,19 @@ func _place_carry_socket() -> void:
 			u = 1.0 - u
 		var grip := smoothstep(0.0, 0.45, u) if u < 0.45 else 1.0 - smoothstep(0.45, 0.87, u)
 		offset.y -= GROUND_GRIP_CORRECTION * grip
-	_player.carry_socket.global_transform = Transform3D(_skeleton.global_basis.orthonormalized(),
-		_skeleton.to_global(midpoint + offset))
+	var socket := _skeleton.to_global(midpoint + offset)
+	# FIX(S17, Claude): P1 "holding items phases through body". The carry hands sit only ~0.35 m ahead of the
+	# body axis, so a 0.2 m chicken or pot reached into the chest. Keep the socket CARRY_CLEARANCE in front of
+	# the capsule, along this visual's facing (it turns when strafing).
+	var forward := -global_basis.z
+	forward.y = 0.0
+	if forward.length_squared() > 0.0001:
+		forward = forward.normalized()
+		var ahead := (socket - _player.global_position).dot(forward)
+		var need := _player.tuning.radius + CARRY_CLEARANCE
+		if ahead < need:
+			socket += forward * (need - ahead)
+	_player.carry_socket.global_transform = Transform3D(_skeleton.global_basis.orthonormalized(), socket)
 
 
 func _on_stunned(seconds: float) -> void:

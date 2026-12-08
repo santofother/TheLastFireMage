@@ -12,8 +12,8 @@ echo "Logs: $OUT"
 for scenario in ${MATCH_CASES:-timeout all_dead mage_died mage_left late_join two_mages}; do
 	port="${PORT:-$((20000 + RANDOM % 20000))}"
 	common=(--headless --path "$ROOT/the-last-fire-mage" res://game/match/tests/match_test.tscn -- --no-steam "--port=$port" "--match-case=$scenario" --map=res://game/map/test_arena.tscn)
-	tune="match.role_reveal_time=0.5,match.head_start_time=0.6,match.hunt_time=3,match.results_time=0.5"
-	if [ "$scenario" = timeout ]; then tune="match.role_reveal_time=0.5,match.head_start_time=2,match.hunt_time=10,match.results_time=0.5"; fi
+	tune="match.head_start_time=0.6,match.hunt_time=3,match.results_time=0.5"
+	if [ "$scenario" = timeout ]; then tune="match.head_start_time=2,match.hunt_time=10,match.results_time=0.5"; fi
 	auto=(--autostart --autostart-players=3 --mage-id=1)
 	if [ "$scenario" = mage_left ]; then auto=(); fi
 	if [ "$scenario" = all_dead ]; then auto=(--autostart --autostart-players=3); fi

@@ -35,8 +35,11 @@ session: reason) · DONE (on main, date) · BLOCKED (reason)
 | S19c | Chicken carrier villager (fifth selectable skin) | 4 | DONE (2026-11-22) | s19-chicken-carrier |
 | FP | Funky physics + playable docks lobby | 4 | DONE (2026-12-07) | funky-physics |
 | S20 | Emotes + emote wheel (hold B) | 4 | DONE (2026-12-07) | s20-emotes |
-| P1 | Playtest 1 (user + friends) | — | TODO | after wave 3 |
-| S17 | Playtest triage + next plan | — | TODO | after P1 |
+| P1 | Playtest 1 (user + friends) | — | DONE (2026-12-07) | notes in `docs/sessions/S17-triage.md` |
+| S17 | Playtest triage + next plan | — | DONE (2026-12-07) | s17-plan; P1 fixes + S21–S23 cards |
+| S21 | Whole ideas backlog in one session (I01–I30, parkour v2) | 4 | READY | one long Claude session; lands per phase |
+| S22 | Art pipeline (concept art, style sheet, house kit, VFX) | 5 | TODO | step 1 (ChatGPT concept art) can start any time; rest after S21 |
+| S23 | Release prep (Steam app id, store page, signing) | 6 | TODO | after S21; needs the user's accounts |
 
 ## Merge log
 | Date | Card | Merged by | Notes |
@@ -47,3 +50,4 @@ session: reason) · DONE (on main, date) · BLOCKED (reason)
 | 2026-11-07 | S07 | Codex | merged s07-bots; all 10 test suites passed; no conflicts or contract changes requested |
 | 2026-11-07 | S07 | Codex | verified hosting-menu bot selector follow-up on main; all 11 test suites passed; no contract changes requested |
 | 2026-11-13 | voice-upgrade | Claude | voice v3 (FEC/reorder/PLC/adaptive jitter), mage voice FX removed, dread silent in head start + settles -40 %, interpolated remote players; 28/28 tests |
+| 2026-12-07 | S17 | Claude | head engineer: no role-reveal screen, round-end panel (countdown, play again, end game, leave), bot cap 5→9, carried items clear the body; ARCHITECTURE "Approved for S21"; S21–S23 cards |

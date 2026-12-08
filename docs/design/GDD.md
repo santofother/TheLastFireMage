@@ -5,8 +5,10 @@ Read only the section your card names. Put tunables in tuning resources (`# TUNE
 Pillars: chaotic, social (proximity voice), risky parkour, escalating mage, compact (small map, short rounds), distinctive (rune-fire, coastal fantasy).
 
 ## Match flow
-- Up to 10 players. 1 Mage by default; the host can choose up to 4, always leaving at least one Villager. Private friend lobbies, no matchmaking.
+- Up to 10 players (the host can fill seats with bots). 1 Mage by default; the host can choose any number, always leaving at least one Villager. Private friend lobbies, no matchmaking.
+- No role screen (P1, 2026-12-07): the round loads straight into the head start. Villagers move at once and see a small "you are a villager" banner; the Mage is blinded and frozen at once (its blind screen names the role).
 - Villagers get a head start; the Mage doesn't know where they spawned. Then firestorm advances while Mage hunts.
+- Round end (P1): 10 s of results with "round N of M · next round in N s"; between mage turns the next round starts by itself. The host can skip the wait (NEXT ROUND NOW) or END GAME (also from the Esc menu mid-round); anyone can leave. After everyone was mage once: final standings on the docks, and the host can PLAY AGAIN with the same lobby.
 - Villagers win: timer expires, or every Mage dies to the firestorm. Mages win: all Villagers dead before the timer. Mages share one power pool and cannot hurt each other.
 - Final stage is a chaotic last stand.
 
@@ -56,6 +58,7 @@ Pillars: chaotic, social (proximity voice), risky parkour, escalating mage, comp
 
 ## Power
 - Power upgrades only fire magic: damage, range, spread. Not general stats.
+- Design change approved in S17 (from the user's backlog, 2026-12-07): tiers also unlock Mage extras (keys 1–5): fire-trap rune at tier 2, flare and the ember mark at tier 3. See `docs/design/ideas-backlog.md` I14, I15, I24.
 - Gain power by killing chickens or villagers (the kill is the sacrifice, no ritual).
 - Effectiveness decays over time; unlocked tiers are never lost. Mage must keep hunting.
 
@@ -77,15 +80,18 @@ Pillars: chaotic, social (proximity voice), risky parkour, escalating mage, comp
 | Carry speed penalty | -15% (guess) |
 
 ## Firestorm
-- Safe zone shrinks continuously. Mage must keep power above a threshold that rises over time; below it the firestorm kills the Mage.
-- Clear warnings. Progression should force decisions, not just delete map.
+- Rings like a battle royale: ring 1 covers most of the map at a random spot, each next ring is a random circle inside the previous one, and the storm closes onto it. The last ring covers about 30 % of the map: it never closes to a point (P1).
+- Mage must keep power above a threshold that rises over the rings; below it the Mage loses 10 HP/s (no instant death, P1).
+- Villagers lost to the storm, falls or bleeding out (not revived) feed the Mage's power like a kill (P1).
+- Clear warnings without clutter (P1): the ring status flashes for 3 s every 30 s; "in the firestorm, losing N HP/s" and the Mage's "power too low" always show; villagers never see the Mage's power; a ping tells you when you're outside the next ring.
 
 | Number | Value |
 |---|---|
-| Storm start | 2:00 into the round (guess) |
-| Zones | 4 stages (guess) |
-| Required power | rises one tier per stage (guess) |
+| Storm start | 30 s into the hunt (guess) |
+| Rings | 4; ring 1 ≈ 80 % of the map, last ≈ 30 % (guess) |
+| Required power | spread over tiers 1–3 across the rings (guess) |
 | Warning lead time | 15 s (guess) |
+| Damage outside / Mage below threshold | 10 HP/s / 10 HP/s (guess) |
 
 ## Counterplay
 - Villagers can't hurt the Mage but can briefly stun/disrupt via environment, teamwork, movement.
@@ -96,7 +102,8 @@ Pillars: chaotic, social (proximity voice), risky parkour, escalating mage, comp
 | Stun cooldown per source | 20 s (guess) |
 
 ## Death and spectator
-- Dead players become chaos agents: top-down camera, limited vision radius (fog of war), cannot see highlighted players.
+- Dead players become chaos agents: top-down camera, limited vision radius (fog of war), cannot see highlighted players. The glass layer sits ~5 m above the tallest roof (24 m); dead players see each other (P1).
+- Planned (S21, I07): each dead player picks overhead ghost or seagull and can switch while dead.
 - Separate overhead layer; random items spawn; collect then throw. Hit = item breaks + brief stun; miss = item stays for living villagers.
 - Multiple dead can coordinate; cooldowns cap their influence. Dead keep proximity voice. Future: megaphone.
 
@@ -118,7 +125,7 @@ Pillars: chaotic, social (proximity voice), risky parkour, escalating mage, comp
 ## Scoring
 - Mage: points per villager killed + bonus for a Mage win.
 - Villagers lose: points by survival time. Villagers win: win bonus + survival-time points.
-- Multi-round: everyone plays Mage once, highest total wins.
+- Multi-round (party, the default): everyone plays Mage once, highest total wins; PLAY AGAIN starts a new party in the same lobby.
 
 | Number | Value |
 |---|---|

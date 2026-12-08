@@ -108,8 +108,10 @@ func _run() -> void:
 	_check(_visual.clip == &"carry_idle", "holds carry idle")
 	await _ticks(20)
 	var socket := _player.to_local(_player.carry_socket.global_position)
-	_check(absf(socket.y - 0.41) < 0.06 and absf(socket.z + 0.35) < 0.08 and absf(socket.x) < 0.05,
+	var clear := _player.tuning.radius + VillagerVisual.CARRY_CLEARANCE
+	_check(absf(socket.y - 0.41) < 0.06 and absf(socket.z + clear) < 0.08 and absf(socket.x) < 0.05,
 		"carry socket sits at the hands in front of the player, got %s" % socket)
+	_check(-socket.z >= clear - 0.01, "S17: carried item clears the body (%.2f m ahead, need %.2f)" % [-socket.z, clear])
 	_driver.move = Vector2(0, -1)
 	await _ticks(45)
 	_check(_visual.clip == &"carry_walk", "carry walk while moving")

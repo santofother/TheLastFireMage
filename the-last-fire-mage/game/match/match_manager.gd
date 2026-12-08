@@ -2,7 +2,7 @@ class_name MatchManager
 extends Node
 ## Server-run round state machine and lobby. Owner: S04. Runs at Systems/Match on every peer.
 ## Public API: phase, time_left, mage_id, mage_count, roles, tuning; start_round(), end_round(), get_role(),
-## mage_ids(), is_round_active(). RPCs emit GameEvents phase_changed/role_assigned/round_ended on every peer.
+## mage_ids(), is_round_active(), skip_results(), end_game() (S17 round-end buttons). RPCs emit GameEvents phase_changed/role_assigned/round_ended on every peer.
 ## Player.set_role() always precedes role_assigned, including delayed spawns and late-join snapshots.
 
 ## Current Enums.Phase (synced, with events delivered through reliable RPCs).
@@ -218,6 +218,10 @@ func start_round(selected_mage: int = 0) -> void:
 		p.health.invulnerable = true
 		p.health.revive()
 	_change_phase(Enums.Phase.ROLE_REVEAL, tuning.role_reveal_time)
+	# FIX(S17, Claude): no separate role screen (user, 2026-12-07). ROLE_REVEAL stays as a zero-length pulse because
+	# chickens, props, carts, counterplay, audio, telemetry, scoring and power reset the round on it.
+	if tuning.role_reveal_time <= 0.0 and phase == Enums.Phase.ROLE_REVEAL:
+		_advance_phase()
 
 
 ## NET: server only. Decides a round once; round_ended fires just before RESULTS on all peers.
@@ -228,6 +232,25 @@ func end_round(winner: int, reason: String) -> void:
 		return
 	Net.broadcast(self, &"_rpc_result", [winner, reason])
 	_change_phase(Enums.Phase.RESULTS, tuning.results_time)
+
+
+## NET: server only (host NEXT ROUND NOW, S17). Cuts the results wait; a party then starts its next round.
+func skip_results() -> void:
+	if Net.is_server(self) and phase == Enums.Phase.RESULTS:
+		time_left = 0.0
+
+
+## NET: server only (host END GAME, S17). Ends the party and sends everyone back to the docks from any
+## phase. A round still being played is dropped without a winner (no points for it).
+func end_game() -> void:
+	if not Net.is_server(self) or _session_closed:
+		return
+	var scoring := GameEvents.system(&"scoring")
+	if scoring and scoring.has_method(&"end_party"):
+		scoring.end_party()
+	if phase != Enums.Phase.LOBBY:
+		print("[Match] Host ended the game")
+		_return_to_lobby()
 
 
 ## Role of a peer this round, or NONE if absent.
@@ -425,7 +448,8 @@ func _send_snapshots() -> void:
 func _on_session_started() -> void:
 	_session_closed = false
 	if _bot_count:
-		_bot_count.value = clampi(int(NetworkManager.args.get("bots", 0)), 0, 5)
+		# FIX(S17, Claude): was clamped to 5, which removed bots 6-9 the menu had just spawned.
+		_bot_count.value = clampi(int(NetworkManager.args.get("bots", 0)), 0, NetworkManager.MAX_PLAYERS - 1)
 
 
 func _on_session_ended(_message: String) -> void:

@@ -24,6 +24,13 @@ Turn the playtest into the next waves of cards.
 
 #Notes
 
+Added 2026-12-07 (user): **remove the separate role reveal.** Today a round starts with a load, then the lobby's 3 s
+countdown, then a 3 s `Phase.ROLE_REVEAL` (big role text, nobody moves; `MatchManager` line ~220,
+`match_tuning.role_reveal_time`, HUD `Reveal` label), then HEAD_START. Wanted: load straight into the game. Villagers
+can move right away; the mage goes straight into the head-start blind/freeze ("cooldown period"). Show your role
+in the normal HUD (a small non-blocking banner at most), not a separate screen. Check `power_manager.gd`,
+`lobby_world.gd` and the HUD code that test for ROLE_REVEAL, and the tests that expect the phase. Small fix card.
+
 if mage does not have enough power for the storm they should losse health over time, maybe 10 hp a second. intead of dying instatly. and villagers who die to fire or fall damage(and are not revived), 
 should count towards mage power level
 also there should be better timign indicators about the fire and when youll start to take damage
@@ -48,9 +55,7 @@ glitch i noticed, refer to sc, it gave mesaage i was below the thresghold when i
 --------
 
 
-villagers should be able to stun other villagers, like they can the mage
 
-two players who are dead, cannot see it each in the spectator world
 
 the spectator area should be movede closer to map, like 5 meters taller than the taller scteructetr in the full world
 
@@ -71,12 +76,23 @@ holding items phases through body
 
 
 
-you will be working on the lobyynmage-testing work tree branch, 
+you will be working on the s17 work tree branch, 
 when complted give me code to run this test version.
 
 if you have any question or clarification ask them with the option boxes
 
+some of these features have alrady been implemeted. skip those if they have.
 
+---
 
-
+## Outcome (S17 session, 2026-12-07)
+Already done by earlier sessions (9a6d535, 06a53d3, a5b7015), skipped: mage storm drain 10 HP/s, environment
+deaths feed power, chickens avoid the fire, Fortnite-style rings ending at ~30 % of the map, storm status flashing
+3 s every 30 s, power shown only to a mage below the requirement (villagers never), spectator layer ~5 m above the
+tallest roof, any mage count (at least one villager), villagers stun villagers, dead players see each other.
+Fixed here: no role-reveal screen (small banner instead), bot box no longer resets to 5, round-end panel
+(countdown, NEXT ROUND NOW, END GAME, PLAY AGAIN, LEAVE; END GAME also in the host's Esc menu), carried items and
+held players clear the carrier's body. "Better fire timing indicators" beyond the current warnings → I30 storm
+compass in S21. Backlog → `S21-backlog-build.md` (one session, user's choice), `S22-art-pipeline.md`,
+`S23-release-prep.md`. Handoff: `docs/handoffs/S17.md`.
 

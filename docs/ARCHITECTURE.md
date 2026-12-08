@@ -13,7 +13,7 @@ Paths are relative to `the-last-fire-mage/`.
 | `game/map/`, `tools/map/` | S05 | loaded into `Main/Map` | — |
 | `game/chicken/` | S06 | `Systems/Chickens` | `&"chickens"` |
 | `game/bots/`, `tools/tests/` (new files), `tools/run_tests.sh` | S07 | `Systems/Bots` | `&"bots"` |
-| `game/ui/hud/` | S08 | `HUD` (CanvasLayer 10; menu is 20) | `&"hud"` |
+| `game/ui/hud/` | S08 (`round_end_panel.gd`: S17) | `HUD` (CanvasLayer 10; menu is 20) | `&"hud"` |
 | `game/mage/` | S09 | added under `Player/Abilities` | — |
 | `game/interact/` | S10 | `Systems/Interact` + `Player/Abilities/Interactor` | `&"interact"` |
 | `game/spectator/` | S11 | `Systems/Spectator` | `&"spectator"` |
@@ -154,7 +154,12 @@ game-agnostic; S12 may switch voice to the `push_to_talk` action with a key fall
 ## Match
 `MatchManager` (`game/match/`): `phase`, `time_left` (synced), `mage_id` (lobby pick / first mage), `mage_count`,
 `roles`, `tuning`; server `start_round(mage_id = 0)`, `end_round(winner, reason)`; `get_role(id)`, `mage_ids()`,
-`is_round_active()`. A round has 1 to 4 mages; code that means "a mage" must use the role, not `mage_id`.
+`is_round_active()`, `skip_results()`, `end_game()` (S17, server: host round-end buttons). A round has 1 to
+players−1 mages (`MAX_MAGES` 9, at least one villager); code that means "a mage" must use the role, not `mage_id`.
+**ROLE_REVEAL is a zero-length round-reset pulse (S17):** `role_reveal_time` defaults to 0, so HEAD_START follows
+in the same server tick (no role screen; villagers move at once). Systems keep resetting on
+`phase_changed(ROLE_REVEAL)`; never put a timed effect on it. `end_game()` ends the party and returns to LOBBY
+from any phase (a running round is dropped with no winner, no `round_ended`).
 Uses Player hooks for spawning (`teleport` to `villager_spawn`/`mage_spawn`), freezing (`set_input_lock`),
 and `Health.revive()` / `invulnerable` for resets. Ends the round once every mage has died (any cause, including
 firestorm) or disconnected. The host lobby UI lives inside the match scene.
@@ -200,8 +205,11 @@ once S12 provides it.
 
 ## Firestorm
 `FirestormManager`: server runs stages during HUNT, fires `firestorm_warning` / `firestorm_stage`, damages
-players outside the zone (`apply_damage(..., 0, &"firestorm")`), kills the mage below
-`required_power()` for too long (`kill(0, &"firestorm")`). `is_inside(pos)`, `zone_center`, `zone_radius`.
+players outside the zone (`apply_damage(..., 0, &"firestorm")`), drains mages below `required_power()`
+(`mage_damage_per_second`, 10 HP/s, `apply_damage(..., 0, &"firestorm")`; no instant kill). Rings: `ring_count()`
+nested random circles, ring 1 ≈ 80 % of `map_area`, the last ≈ 30 % (`ring_fraction(k)`). `is_inside(pos)`,
+`zone_center`, `zone_radius`, `final_zone_center/radius`. Villagers lost to `firestorm`/`fall`/`bled_out` feed
+mage power (PowerManager).
 
 ## Counterplay
 `CounterplayManager`: items at `item_spawn` (using Interactable/Carryable), environment pieces as reusable
@@ -215,11 +223,16 @@ top-down camera with a vision radius; `exit_spectator()` gives the view back. Do
 
 ## Scoring
 `ScoringManager`: server tallies from `player_died`, `round_ended`, `phase_changed`; fires `score_changed`;
-party mode calls `MatchManager.start_round(next_mage)` after RESULTS and fires `party_ended`.
+party mode calls `MatchManager.start_round(next_mage)` after RESULTS and fires `party_ended`. S17: `round_index` /
+`round_total` are synced to every peer, `is_last_round()`, server `end_party()` (host END GAME).
 
 ## UI
 `Hud` (`game/ui/hud/`): reads only GameEvents + public vars through `GameEvents.system(...)`; never
 changes game state. Menu (`game/ui/menu/`, head engineer) owns Esc and the mouse capture.
+Exception (S17): `RoundEndPanel` (`Hud.round_end`) shows the results countdown and final standings with buttons.
+Host buttons call the server functions directly (the host is the server): `MatchManager.skip_results()` /
+`end_game()`, `LobbyWorld.request_start()` (PLAY AGAIN); LEAVE calls `NetworkManager.leave()`. It frees the
+mouse while shown and re-captures it after. The Esc menu also has END GAME for the host during a round.
 
 ## Voice
 `core/voice_manager.gd` + `core/voice/` (S12) stay game-agnostic. Capture is 16 kHz mono, sent as IMA ADPCM
@@ -267,6 +280,46 @@ interact, drop, flop, mantle or losing control; moving only fades a full-body em
 `EmoteCamera` (local human only) borrows the view with `make_current()` only while the player camera has it and
 always hands it back with `player.camera.make_current()`: Z toggles it any time; the Esc-menu setting
 `EmoteCamera.auto_on_emote` (saved as `emotes/auto_front_camera`, default off) also swings it in for standing emotes.
+
+## Approved for S21 (head-engineer decisions, S17, 2026-12-07)
+S21 (`docs/sessions/S21-backlog-build.md`) builds these without asking again. Move each line into its system's
+section above when it lands. Idea ids (I01…) are from `docs/design/ideas-backlog.md`.
+- **Settings (I18):** `GameSettings` DEFS entries gain `tab`, `kind` (`mult` · `toggle` · `choice`), `default`,
+  `options` (choice), `group` (exclusive) and `help`. `values` (id → Variant) replaces `mults` (keep `mults` as an
+  alias until every reader moved); `factor(id)`, `enabled(id)`, `choice(id)`. The server enforces exclusive groups
+  and broadcasts the whole dict (`MatchManager._rpc_settings`, also in the late-join snapshot). CLI
+  `--setting=id=value[,id=value]` (number, on/off, or option name). Tabs: Match · Mage · Villagers · Firestorm ·
+  Dead players · World · Modifiers · Debug. Every new feature adds one toggle (plus its main numbers as mults).
+- **InputMap additions:** `mage_extra_1`…`mage_extra_5` (keys 1–5), `voice_whisper` (hold Alt), `voice_shout`
+  (hold T), `spectate_switch` (H, while dead: seagull ↔ overhead). Chicken hat (I22) reuses `ability_1` (Q/RMB)
+  for a villager carrying a chicken; launch-a-friend (I16) reuses `jump` while carrying a villager. Update
+  `contract_test.gd` and `docs/KEYBINDS.md`.
+- **Mage extras key layout:** 1 Ember Ears (I05) · 2 Disguise (I23) · 3 Fire-trap rune (I14, tier 2+) · 4 Flare
+  (I15, tier 3+) · 5 Creepy broadcast (I25, one charge per round). Ember mark (I24) is passive from tier 3. All
+  live in `MageAbilities` with server-checked cooldowns and tiers; the HUD lists them like the first four.
+  **GDD change approved:** power tiers also unlock Mage extras.
+- **Voice (core stays game-agnostic):** `_voice_packet(seq, data, codec, red, group, reach)`; `reach` 0 normal,
+  1 whisper (0.2× range), 2 shout (1.6× range), receivers scale the distance. Local hooks
+  `set_listener_range_mult(mult)` (Ember Ears) and a `muffle` preset for `set_speaker_effect` (I06). `voice_rules`
+  entries for: the last villager heard by `dead` at any distance (I13), last words 3 s global (I26), creepy
+  broadcast up to 10 s global (I25). Mixed builds can't meet (the join version check already refuses them).
+- **Win reason `&"escaped"` (I01):** the round ends when no villager is left on the island. VILLAGERS win if at
+  least one escaped (or the timer runs out); MAGE wins if all died. Escaping is not dying: no power for the mage;
+  escaped players spectate (their seagull/overhead choice) and score survival for the full round + escape bonus.
+- **Firestorm plan (I01, I02):** at HUNT start the server plans every ring (final ring first, then rings grow out
+  from it) and re-rolls (max 64 tries) until the final ring holds at least one `boat_mooring` marker. Same public
+  API plus `planned_rings() -> Array[Dictionary]` ({center, radius}). `request_delay(seconds, source_id)`
+  (server) pauses the current shrink: 5 s per bucket, at most 15 s per stage.
+- **Spectators (I07):** the overhead glass layer stays. New `Seagull` body in `game/spectator/`, spawned by the
+  server (MultiplayerSpawner, owner authority, 20 Hz sync, seen by everyone). Dead players pick on death and switch
+  with H; the host can disable either mode. Effects only through `CounterplayManager.request_stun`. Voice group
+  stays `dead`.
+- **Late join / rejoin (I29):** joining during a round stays allowed (SPECTATOR until the next round, as
+  `_discover_players` does today). Party totals are keyed by display name so a returning player keeps theirs.
+- **New systems:** `game/objectives/` (`ObjectiveManager`, `Systems/Objectives`, `&"objectives"`: boat parts,
+  moorings, buckets, coop, cannon; parts/buckets reuse `Carryable`), `game/modifiers/` (`RoundModifier` resources
+  patch tuning at ROLE_REVEAL and undo at LOBBY), `game/events/` (`EventManager`, `&"events"`, new signal
+  `GameEvents.world_event(id: StringName, seconds: float)`).
 
 ## Tests
 `tools/run_tests.sh` runs every `tools/tests/*.sh`. Existing: `net_test.sh` (3 peers, positions + voice),

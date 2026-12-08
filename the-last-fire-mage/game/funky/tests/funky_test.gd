@@ -78,6 +78,8 @@ func _run() -> void:
 	await _ticks(3)
 	var hips := b.global_position + Vector3.UP * b.funk.pelvis_height()
 	_check(hips.distance_to(b.funk.carry_point(a)) < 0.3, "held player rides the carrier's hands (%.2f m)" % hips.distance_to(b.funk.carry_point(a)))
+	var apart := Vector2(b.global_position.x - a.global_position.x, b.global_position.z - a.global_position.z).length()
+	_check(apart >= a.tuning.radius + b.tuning.radius, "S17: held player's body clears the carrier's (%.2f m apart)" % apart)
 	var rig := b.funk.ragdoll()
 	_check(rig != null and rig.is_running() and rig.body_count() >= 10, "held player goes ragdoll (%d bodies)" % (rig.body_count() if rig else 0))
 	_check(rig != null and rig.max_spread() < 1.4, "ragdoll holds together (%.2f m)" % (rig.max_spread() if rig else INF))

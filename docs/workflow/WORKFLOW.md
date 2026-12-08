@@ -132,10 +132,17 @@ Swap freely: every builder card is "Either". If one tool hits its limit, give it
 - After each wave: export + quick 2-machine test (`docs/STEAM_EXPORT_AND_TESTING.md`).
 - P1: real playtest with friends. Write down what was fun, boring, broken. Start S17 with those notes.
 
-## Later waves (planned in S17, after the first playtest)
-Not detailed yet on purpose: the playtest will change them.
-- Wave 4, gameplay depth: dead-player overhead layer + throwables, parkour v2 (jump routes, mantle polish; no climbing), tuning pass.
-- Wave 5, art: concept art + style sheet (**ChatGPT only**, image generation), style test scene in the Salmara
-  palette (Lean Claude), modular house kit (Claude only via Blender MCP, or CC0 kits like Kenney/Quaternius:
-  Either), characters + chicken, rune fire VFX, sound pass with CC0 sounds.
-- Wave 6, release prep: own Steam app ID, store page, signing.
+## Later waves (planned in S17, 2026-12-07)
+The user asked for one session that builds the whole ideas backlog, so waves 4–6 are three cards, not a wave of
+parallel builders:
+
+| Card | What | Agent · model | Can run together | Needs before starting |
+|---|---|---|---|---|
+| S21 | Every backlog idea (I01–I30) + parkour v2 + audio/tuning pass, phase by phase, landing on `main` after each phase | Claude only · Opus 5.5 high | only with S22 step 1 (concept art in ChatGPT) | S17 on main |
+| S22 | Art pipeline: concept art + style sheet, style test scene, house kit, characters, rune fire VFX | ChatGPT only (step 1), Claude + Blender MCP (steps 2–4) | step 1 any time; steps 2–4 after S21 | S21 DONE |
+| S23 | Release prep: own Steam app id, store page, signing | the user + Claude Sonnet 5.5 | with S22 | S21 DONE |
+
+Startup prompt for S21 (new Claude Code session, worktree on, Opus 5.5 high):
+```text
+You're a builder with head-engineer rights for this one card on The Last Fire Mage. Read AGENTS.md, then do card docs/sessions/S21-backlog-build.md on branch s21-backlog, phase by phase. Land each phase on main yourself following AGENTS.md step 8 without asking. Only stop to ask if you're blocked; if a feature fails 3 times, leave it OFF behind its setting and move on.
+```

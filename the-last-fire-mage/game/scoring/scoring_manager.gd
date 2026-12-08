@@ -5,7 +5,8 @@ extends Node
 ## NET: server counts from GameEvents (player_died, round_ended, phase_changed); fires score_changed /
 ## party_ended on all peers. In party mode it starts each round with MatchManager.start_round(mage_id).
 ## Public API: `party_active`, `totals`, `get_total(peer_id)`, `start_party(order)`, `standings()`,
-## `mage_order`, `round_index`; GameEvents.score_changed(peer_id, total), party_ended(standings).
+## `mage_order`, `round_index`, `round_total`, `is_last_round()`, `end_party()` (S17, host END GAME);
+## GameEvents.score_changed(peer_id, total), party_ended(standings).
 ## CLI: `--party` (+ `--party-players=N`, default match min_players) starts a party once enough players joined.
 ## `standings` = Array of {peer_id:int, name:String, total:int} sorted best first (winner = index 0).
 
@@ -15,8 +16,10 @@ var party_active := false
 var totals: Dictionary = {}
 ## Mage order of the running/last party (peer ids). Players that left are skipped when their turn comes.
 var mage_order: Array[int] = []
-## Number of rounds started in the current party.
+## Number of rounds started in the current party. Synced to every peer with round_total (S17).
 var round_index := 0
+## Rounds in the current/last party (one per player at party start; 0 = no party yet). Any peer.
+var round_total := 0
 var tuning: ScoringTuning
 
 var _names: Dictionary = {}
@@ -63,6 +66,20 @@ func standings() -> Array:
 		list.append({"peer_id": id, "name": _names.get(id, "Player %d" % id), "total": totals[id]})
 	list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["total"] > b["total"])
 	return list
+
+
+## True when the round being played (or just finished) is the party's last mage turn. Any peer.
+func is_last_round() -> bool:
+	return round_total > 0 and round_index >= round_total
+
+
+## NET: server only. Host END GAME: the party ends now and party_ended fires on every peer with the
+## standings so far. MatchManager.end_game() calls this, then sends everyone to the docks.
+func end_party() -> void:
+	if not Net.is_server(self) or not party_active:
+		return
+	print("[Score] Party ended early by the host")
+	Net.broadcast(self, &"_rpc_party_ended", [standings()])
 
 
 ## NET: server only. Starts a party from the LOBBY: one round per player, each player mage once.
@@ -177,6 +194,7 @@ func _start_next_round() -> void:
 		return
 	var mage: int = mage_order[round_index]
 	round_index += 1
+	Net.broadcast(self, &"_rpc_progress", [round_index, mage_order.size()])
 	print("[Score] Party round ", round_index, "/", mage_order.size(), " mage ", mage)
 	match_system.start_round(mage)
 	if match_system.phase == Enums.Phase.LOBBY: # WHY: a silent refusal here used to leave the party stuck in the lobby.
@@ -188,6 +206,7 @@ func _on_registered(id: int, player_name: String) -> void:
 	if not Net.is_server(self) or id == 1:
 		return
 	_rpc_snapshot.rpc_id(id, totals, _names, party_active)
+	_rpc_progress.rpc_id(id, round_index, round_total)
 
 
 func _on_session_ended(_message: String) -> void:
@@ -196,6 +215,7 @@ func _on_session_ended(_message: String) -> void:
 	_names.clear()
 	mage_order.clear()
 	round_index = 0
+	round_total = 0
 	_round_open = false
 	_party_autostarted = false
 
@@ -214,6 +234,14 @@ func _rpc_snapshot(all_totals: Dictionary, names: Dictionary, active: bool) -> v
 	party_active = active
 	for id in all_totals:
 		_rpc_score(id, all_totals[id], "")
+
+
+@rpc("authority", "call_local", "reliable")
+func _rpc_progress(index: int, total: int) -> void:
+	round_index = index
+	round_total = total
+	if index > 0 and index <= total and not Net.is_server(self):
+		party_active = true # clients only learn party_active from snapshots otherwise
 
 
 @rpc("authority", "call_local", "reliable")
