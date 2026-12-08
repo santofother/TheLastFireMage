@@ -2,6 +2,8 @@ extends Node
 ## S21 Phase 5 regression on the town map: planned storm rings (final ring holds a mooring, rings nested),
 ## bucket brigade (I02: fill at a mooring, throw at the storm edge, per-stage delay cap) and the escape boat (I01:
 ## parts, call at ring 2, villagers-only landing spot, boarding, escape, win reason "escaped"). Owner: S21.
+## S21b: three wells (water sources) and a tub at each; a full tub is slow alone, fast with a helper alongside, and
+## splashes for two buckets.
 ## Run by tools/tests/objectives_test.sh: host + 3 idle bots. `--objectives-off`: escape_boat and bucket_brigade
 ## are off and each check expects nothing to happen.
 ## NET: host = server; the host plays a villager, bot 0 is the Mage.
@@ -92,9 +94,64 @@ func _bucket() -> void:
 	var used := float(_storm.get(&"_delay_used"))
 	_expect(is_equal_approx(used, _obj.tuning.bucket_delay) and float(_storm.get(&"_pause_left")) > 0.0, used == 0.0,
 		"full bucket at the storm edge holds the fire back (%.1f s)" % used)
+	await _tub()
+	used = float(_storm.get(&"_delay_used"))
 	var room := _storm.tuning.max_delay_per_stage - used
 	_check(is_equal_approx(_storm.request_delay(100.0, 1), room) and _storm.request_delay(5.0, 1) == 0.0,
 		"storm delay capped at %.0f s per stage" % _storm.tuning.max_delay_per_stage)
+
+
+## S21b: wells and the two-person tub. Leaves the host at the storm edge with the tub splashed.
+func _tub() -> void:
+	var wells := get_tree().get_nodes_in_group(&"well")
+	_check(wells.size() == 3, "three wells in the town (%d)" % wells.size())
+	var spot := func(w: Node3D) -> Vector3:
+		return w.global_transform * Vector3(w.get_meta(&"tub_offset", Vector3(1.5, 0, 0)))
+	var fills := wells.all(func(w: Node3D) -> bool: return _obj.server_bucket_fill(spot.call(w)))
+	_expect(fills, not fills, "every well fills buckets")
+	var tubs := _obj.tubs()
+	_expect(tubs.size() == wells.size(), tubs.is_empty(), "a tub next to every well (%d)" % tubs.size())
+	if _off or tubs.is_empty():
+		return
+	var tub := tubs[0] as CounterItem
+	var home: Node3D = wells[0]
+	for w: Node3D in wells:
+		if _flat(tub.global_position, spot.call(w)) < _flat(tub.global_position, spot.call(home)):
+			home = w
+	_check(_flat(tub.global_position, spot.call(home)) < 0.5 and absf(tub.global_position.y - home.global_position.y) < 0.6,
+		"tub sits on the ground by its well (%s at %s)" % [home.name, tub.global_position])
+	_check(is_equal_approx(tub.carry_speed_multiplier(), _obj.tuning.tub_empty_speed), "empty tub carry speed")
+	await _carry(tub)
+	_check(_interact.carried_by(_me.peer_id) == tub, "host carries the tub")
+	var mods: Dictionary = _me.get(&"_speed_mods")
+	await _seconds(0.2)
+	_check(tub.filled, "the tub fills at its well")
+	_check(is_equal_approx(float(mods.get(&"carry", 1.0)), _obj.tuning.tub_alone_speed) and tub.helper_id == 0
+		and _obj.status_text(_me).contains("GET A FRIEND"), "a full tub is heavy alone: '%s'" % _obj.status_text(_me))
+	var helper := _bots[1]
+	helper.teleport(_me.global_position + Vector3(0, 0.3, 0)) # WHY: same spot is free ground; capsules push apart
+	_check(await _until(func() -> bool: return tub.helper_id == helper.peer_id, 2.0)
+		and is_equal_approx(float(mods.get(&"carry", 1.0)), _obj.tuning.tub_team_speed)
+		and _obj.status_text(_me).contains("TWO OF YOU") and _obj.status_text(helper).begins_with("HELPING"),
+		"a villager alongside makes it fast (helper %d, speed %.2f)" % [tub.helper_id, float(mods.get(&"carry", 1.0))])
+	var away: Node3D = wells[1] if home == wells[0] else wells[0]
+	helper.teleport(_ground(spot.call(away) + Vector3.UP * 3.0) + Vector3.UP * 0.1)
+	_check(await _until(func() -> bool: return tub.helper_id == 0, 2.0)
+		and is_equal_approx(float(mods.get(&"carry", 1.0)), _obj.tuning.tub_alone_speed), "the helper walks off: heavy again")
+	var before := float(_storm.get(&"_delay_used"))
+	var dir := Vector3(_me.global_position.x - _storm.zone_center.x, 0.0, _me.global_position.z - _storm.zone_center.z)
+	dir = dir.normalized() if dir.length() > 0.1 else Vector3.FORWARD
+	var edge := _storm.zone_center + dir * maxf(0.0, _storm.zone_radius - 1.0)
+	_me.teleport(Vector3(edge.x, 30.0, edge.z))
+	await _seconds(0.1)
+	_me.teleport(_ground(Vector3(edge.x, 30.0, edge.z)) + Vector3.UP * 0.1)
+	await _seconds(0.2)
+	_interact.force_release(_me.peer_id)
+	await _until(func() -> bool: return tub.state == CounterItem.State.IDLE, 4.0)
+	var want := minf(_obj.tuning.bucket_delay * _obj.tuning.tub_delay_mult, _storm.tuning.max_delay_per_stage - before)
+	var got := float(_storm.get(&"_delay_used")) - before
+	_check(is_equal_approx(got, want) and not tub.filled and is_instance_valid(tub),
+		"a full tub splashes for two buckets (%.1f s of %.1f) and doesn't break" % [got, want])
 
 
 func _boat(parts: Array) -> void:

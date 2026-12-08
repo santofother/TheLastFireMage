@@ -56,6 +56,7 @@ func _run() -> void:
 	_check(await _until(func() -> bool: return _match.phase == Enums.Phase.HUNT, 600), "round reached HUNT")
 	(GameEvents.system(&"power") as PowerManager).add_power(10000.0, &"test")
 	await _ticks(10)
+	await _tiny_radius()
 	await _phase2()
 	await _phase3_mage()
 	await _phase4()
@@ -98,6 +99,20 @@ func _units() -> void:
 	VoiceManager.set_listener_range_mult(1.0)
 	_check(mult_ok and VoiceManager.REACH_SCALE == [1.0, 0.2, 1.6] and MageAbilities.extra_for_key(1) == &"ember_ears"
 		and MageAbilities.extra_for_key(5) == &"creepy_broadcast", "voice reach scales, listener mult, extra keys")
+
+
+## S21b I09: a modifier that shrinks the mage's radius mid-session reaches the live capsule (not only on load).
+func _tiny_radius() -> void:
+	var keep := GameSettings.overlay.duplicate()
+	var base := _mage.tuning.radius
+	var shape := (_mage.get(&"_collision") as CollisionShape3D).shape as CapsuleShape3D
+	GameSettings.set_overlay(keep.merged({"mage.radius": 0.8}, true))
+	await _ticks(3)
+	var shrunk := shape.radius
+	GameSettings.set_overlay(keep)
+	await _ticks(3)
+	_check(is_equal_approx(shrunk, base * 0.8) and is_equal_approx(shape.radius, base),
+		"live capsule follows a radius modifier (%.3f -> %.3f -> %.3f)" % [base, shrunk, shape.radius])
 
 
 func _phase1() -> void:

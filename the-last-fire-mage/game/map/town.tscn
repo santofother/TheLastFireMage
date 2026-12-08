@@ -1,9 +1,10 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene load_steps=10 format=3]
 
 [ext_resource type="PackedScene" path="res://game/map/town_geometry.scn" id="1_geometry"]
 [ext_resource type="PackedScene" path="res://game/chicken/chicken_coop.tscn" id="2_coop"]
 [ext_resource type="PackedScene" path="res://game/funky/harbor_cannon.tscn" id="3_cannon"]
 [ext_resource type="Script" path="res://game/world/parkour_routes.gd" id="4_parkour"]
+[ext_resource type="Script" path="res://game/objectives/well.gd" id="5_well"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_seafloor"]
 size = Vector3(320, 0.7, 340)
@@ -50,6 +51,20 @@ shape = SubResource("BoxShape3D_edge_z")
 
 [node name="ParkourRoutes" type="Node3D" parent="."]
 script = ExtResource("4_parkour")
+
+[node name="Wells" type="Node3D" parent="."]
+
+[node name="CisternWell" type="Marker3D" parent="Wells" groups=["well"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -15.15, 2.12, -0.1)
+metadata/tub_offset = Vector3(1.9, 0, 0)
+
+[node name="OliveYardWell" type="Node3D" parent="Wells"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8.5, 9.03, -28.7)
+script = ExtResource("5_well")
+
+[node name="LaurelYardWell" type="Node3D" parent="Wells"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 20.7, 6.0, -9.3)
+script = ExtResource("5_well")
 
 [node name="Moorings" type="Node3D" parent="."]
 

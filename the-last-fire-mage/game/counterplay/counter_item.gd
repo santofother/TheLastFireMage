@@ -12,6 +12,10 @@ extends Node3D
 ## Public API: `kind`, `state`, `carrier_id`, `break_chance`, `thrower_id`, signals `hit_mage`, `broke`.
 ## S21 I02: `filled` (synced): a bucket carried near water fills (ObjectiveManager.server_bucket_fill); a full bucket
 ## that lands or hits someone splashes (ObjectiveManager.server_bucket_splash) and is empty again.
+## S21b I02: kind &"tub" (spawned by ObjectiveManager at each well, setting `bucket_tub`): a big washtub that fills
+## like a bucket and splashes for `tub_delay_mult` buckets. Full, it is slow for one carrier; while another living
+## villager walks within `tub_help_radius` the server records them in `helper_id` (synced) and the carry is fast.
+## Tubs never break. The server re-applies the carrier's speed whenever `filled` or the helper changes.
 
 enum State { IDLE, CARRIED, AIR }
 
@@ -38,7 +42,10 @@ var home := Vector3.ZERO
 var _thrown := false # NET: server. In flight from a throw (not a plain drop); a net opens where it lands.
 ## S21 I02: a bucket full of water (synced). Slower to carry; splashes where it lands.
 var filled := false
+## S21b: peer id of the villager helping carry this full tub (0 = none). Synced; server decides.
+var helper_id := 0
 var _water: MeshInstance3D
+var _speed_sent := -1.0 # NET: server. Last carry speed sent to the carrier (so it only goes out on a change).
 
 @onready var _mesh: MeshInstance3D = $Mesh
 
@@ -54,7 +61,7 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
-	if kind == &"bucket" and (_water != null) != filled:
+	if (kind == &"bucket" or kind == &"tub") and (_water != null) != filled:
 		_show_water()
 	var held_by_ghost := state == State.CARRIED and carrier_id == 0
 	var spectator := GameEvents.system(&"spectator") as SpectatorManager
@@ -84,11 +91,14 @@ func throw_by_ghost(from: Vector3, impulse: Vector3) -> void:
 func _physics_process(delta: float) -> void:
 	if carrier_id != 0 and state == State.CARRIED:
 		var carrier := Players.get_player(carrier_id) as Node3D
-		if carrier and kind == &"bucket" and not filled and Net.is_server(self):
+		if carrier and (kind == &"bucket" or kind == &"tub") and Net.is_server(self):
 			var objectives := GameEvents.system(&"objectives") as ObjectiveManager
-			if objectives and objectives.server_bucket_fill(carrier.global_position):
+			if not filled and objectives and objectives.server_bucket_fill(carrier.global_position):
 				filled = true
-				print("[Objectives] bucket %s filled by %d" % [name, carrier_id])
+				print("[Objectives] %s %s filled by %d" % [kind, name, carrier_id])
+			if kind == &"tub":
+				_server_check_helper(carrier)
+			_server_send_speed(carrier)
 		if carrier:
 			var socket := carrier.get(&"carry_socket") as Node3D
 			global_transform = socket.global_transform if socket else carrier.global_transform
@@ -111,6 +121,10 @@ func _fly(delta: float) -> void: # NET: server only
 		var manager := GameEvents.system(&"counterplay") as CounterplayManager
 		if manager:
 			manager.apply_item_hit(self, target)
+		if kind == &"tub": # S21b: too big to break; it just drops
+			velocity = Vector3.ZERO
+			state = State.IDLE
+			return
 		_break("hit %s" % ("mage" if target.role == Enums.Role.MAGE else "villager"))
 		return
 	if break_chance > 0.0 and _villager_hit(from, to):
@@ -177,22 +191,47 @@ func _splash(pos: Vector3) -> void: # NET: server only (I02)
 	filled = false
 	var objectives := GameEvents.system(&"objectives") as ObjectiveManager
 	if objectives:
-		objectives.server_bucket_splash(pos, thrower_id)
+		objectives.server_bucket_splash(pos, thrower_id, objectives.tuning.tub_delay_mult if kind == &"tub" else 1.0)
+
+
+# NET: server. Another living villager within tub_help_radius of the carrier helps (closest one wins).
+func _server_check_helper(carrier: Node3D) -> void:
+	var objectives := GameEvents.system(&"objectives") as ObjectiveManager
+	var best := 0
+	var best_d := objectives.tuning.tub_help_radius if objectives else 2.5
+	for v: Player in Players.alive_with_role(Enums.Role.VILLAGER):
+		var d: float = (v.global_position - carrier.global_position).length()
+		if v != carrier and not v.health.is_downed and d <= best_d:
+			best = v.peer_id
+			best_d = d
+	if best != helper_id:
+		helper_id = best
+		print("[Objectives] tub %s helper %d" % [name, helper_id])
+
+
+# NET: server. Re-sends the carrier's carry slow when it changed (bucket filled, tub helper came or went).
+func _server_send_speed(carrier: Node) -> void:
+	var mult := carry_speed_multiplier()
+	if is_equal_approx(mult, _speed_sent):
+		return
+	_speed_sent = mult
+	if carrier.has_method(&"set_speed_modifier"):
+		carrier.call(&"set_speed_modifier", &"carry", mult)
 
 
 func _show_water() -> void:
 	if filled and _water == null:
 		_water = MeshInstance3D.new()
 		var disc := CylinderMesh.new()
-		disc.top_radius = 0.15
-		disc.bottom_radius = 0.15
+		disc.top_radius = 0.15 if kind != &"tub" else 0.14 # the tub's mesh is scaled up
+		disc.bottom_radius = disc.top_radius
 		disc.height = 0.02
 		var mat := StandardMaterial3D.new()
 		mat.albedo_color = Color(0.3, 0.6, 0.95, 0.85)
 		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		disc.material = mat
 		_water.mesh = disc
-		_water.position.y = 0.27
+		_water.position.y = 0.27 if kind != &"tub" else 0.1
 		_mesh.add_child(_water)
 	elif not filled and _water != null:
 		_water.queue_free()
@@ -213,11 +252,20 @@ func _apply_look() -> void:
 			mat.albedo_color = Color(0.35, 0.55, 0.85)
 		&"pot":
 			mat.albedo_color = Color(0.75, 0.4, 0.25)
+		&"tub":
+			mat.albedo_color = Color(0.5, 0.36, 0.22)
 		_:
 			mat.albedo_color = Color(0.8, 0.75, 0.55)
 	_mesh.material_override = mat
 	if kind == &"net":
 		_mesh.scale = Vector3(1.6, 0.4, 1.6)
+	elif kind == &"tub":
+		_mesh.scale = Vector3(3.2, 1.3, 3.2)
+		_mesh.position.y = 0.2
+		var zone := SphereShape3D.new() # WHY: the scene's zone shape is shared by every item
+		zone.radius = 1.0
+		($Interactable/Zone as CollisionShape3D).shape = zone
+		($Interactable as Interactable).prompt = "Pick up the tub"
 
 
 # ------------------------------------------------------------------ Carryable (S10 calls on the server)
@@ -230,6 +278,10 @@ func can_be_carried() -> bool:
 ## Carryable: carrier speed multiplier.
 func carry_speed_multiplier() -> float:
 	var objectives := GameEvents.system(&"objectives") as ObjectiveManager
+	if kind == &"tub" and objectives:
+		if not filled:
+			return objectives.tuning.tub_empty_speed
+		return objectives.tuning.tub_team_speed if helper_id != 0 else objectives.tuning.tub_alone_speed
 	if filled and objectives:
 		return objectives.tuning.full_bucket_speed
 	var manager := GameEvents.system(&"counterplay") as CounterplayManager
@@ -238,6 +290,7 @@ func carry_speed_multiplier() -> float:
 
 ## Carryable, NET: server only.
 func on_picked_up(carrier: Node3D) -> void:
+	_speed_sent = carry_speed_multiplier() # InteractManager applies this one itself
 	carrier_id = int(carrier.get(&"peer_id"))
 	thrower_id = carrier_id
 	state = State.CARRIED
@@ -247,6 +300,8 @@ func on_picked_up(carrier: Node3D) -> void:
 ## Carryable, NET: server only. `impulse` = throw velocity (zero = plain drop, which falls but never breaks).
 func on_dropped(pos: Vector3, impulse: Vector3) -> void:
 	carrier_id = 0
+	helper_id = 0
+	_speed_sent = -1.0
 	global_position = pos
 	velocity = impulse
 	state = State.AIR

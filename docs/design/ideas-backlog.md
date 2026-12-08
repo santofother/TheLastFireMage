@@ -80,7 +80,7 @@ turned on/off, and its main numbers tuned, from the host stall. That makes featu
 
 ### I02 — Bucket brigade · M ⚠
 - **Card (S17):** `docs/sessions/S21-backlog-build.md` phase 5. Its open questions are decided in the card.
-- **Built (S21):** phase 5 · `bucket_brigade`, `bucket_delay`. No wells in the town (fill at moorings or wading); two villagers on one tub not built (S21b).
+- **Built (S21):** phase 5 · `bucket_brigade`, `bucket_delay`. S21b: three wells (Cistern, OliveYard, LaurelYard) and a tub at each (`bucket_tub`): full, slow alone, fast with a second villager alongside, splashes for two buckets.
 - **What:** Buckets near the sea and the wells. Fill one, carry it (slow, sloshing), throw it at the storm edge
   to delay the next shrink by a few seconds (5 s per bucket (guess), capped per stage). Two villagers carrying
   one big tub move faster.
@@ -158,7 +158,7 @@ turned on/off, and its main numbers tuned, from the host stall. That makes featu
 
 ### I09 — Round modifiers · M (now part of I18's "Modifiers" tab)
 - **Card (S17):** `docs/sessions/S21-backlog-build.md` phase 2.
-- **Built (S21):** phase 2 · `modifier` (Modifiers tab).
+- **Built (S21):** phase 2 · `modifier` (Modifiers tab). S21b: Tiny Mage's smaller radius now reaches the live capsule.
 - **What:** The host picks modifiers in the host settings Modifiers tab, or "Random". Starter set: Chicken Chaos (50
   chickens), Fog Night, Low Gravity, Tiny Mage, Last Villager Gets Wings, Chicken Rebirth (I08).
 - **Build:** `game/modifiers/`: a `RoundModifier` resource that patches tuning resources at round start and

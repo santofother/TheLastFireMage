@@ -13,7 +13,10 @@ extends Node3D
 ## Public API: `tuning`, `parts_needed`, `parts_delivered`, `boat_state` (BOAT_*), `boat_mooring` (index into
 ## `moorings()`), `boat_left` (s), `aboard` (peer ids), `escaped_count`, `moorings() -> Array[Node3D]`,
 ## `mooring_label(i)`, `status_text(player) -> String` (HUD line); server `server_escape(id)`,
-## `server_bucket_fill(carrier_pos) -> bool`, `server_bucket_splash(pos, thrower_id) -> float`.
+## `server_bucket_fill(carrier_pos) -> bool`, `server_bucket_splash(pos, thrower_id, mult) -> float`, `tubs()`.
+## S21b: wells (group `well`: `Well` props + the Cistern marker) are water sources; at HEAD_START the server
+## spawns one tub (CounterItem kind &"tub") next to each well (setting `bucket_tub`). The HUD line shows the tub
+## carrier/helper hint before the boat line.
 ## NET: server decides everything; parts come from `PartSpawner`; state reaches peers in reliable RPCs
 ## (`_rpc_state` also brings late joiners up to date).
 
@@ -87,6 +90,9 @@ func mooring_label(i: int) -> String:
 ## One HUD line for `player` (empty when there's nothing to say). Villagers and dead players see the parts and
 ## the landing spot; the Mage only learns about the boat once it has moored.
 func status_text(player: Node) -> String:
+	var tub := _tub_line(player)
+	if not tub.is_empty():
+		return tub
 	if not GameSettings.enabled(&"escape_boat") or player == null or moorings().is_empty():
 		return ""
 	var match_system := GameEvents.system(&"match") as MatchManager
@@ -116,9 +122,11 @@ func status_text(player: Node) -> String:
 func _on_phase(phase: int, _duration: float) -> void:
 	if phase == Enums.Phase.ROLE_REVEAL or phase == Enums.Phase.LOBBY:
 		_reset()
-	elif phase == Enums.Phase.HEAD_START and Net.is_server(self) and GameSettings.enabled(&"escape_boat") \
-			and not moorings().is_empty():
-		_spawn_parts()
+	elif phase == Enums.Phase.HEAD_START and Net.is_server(self):
+		if GameSettings.enabled(&"escape_boat") and not moorings().is_empty():
+			_spawn_parts()
+		if GameSettings.enabled(&"bucket_brigade") and GameSettings.enabled(&"bucket_tub"):
+			_spawn_tubs()
 
 
 func _reset() -> void:
@@ -315,8 +323,9 @@ func server_bucket_fill(pos: Vector3) -> bool:
 
 
 ## NET: server. A full bucket landed (or hit someone) at `pos`: near the storm edge it holds the storm back.
+## `mult` scales the delay (a tub is `tuning.tub_delay_mult` buckets).
 ## Returns the seconds of delay given (0 = too far from the edge, storm not closing, or the stage cap reached).
-func server_bucket_splash(pos: Vector3, thrower_id: int) -> float:
+func server_bucket_splash(pos: Vector3, thrower_id: int, mult := 1.0) -> float:
 	var storm := GameEvents.system(&"firestorm") as FirestormManager
 	if storm == null or not GameSettings.enabled(&"bucket_brigade") or storm.stage <= 0:
 		return 0.0
@@ -324,9 +333,44 @@ func server_bucket_splash(pos: Vector3, thrower_id: int) -> float:
 	if edge > tuning.bucket_edge_distance:
 		print("[Objectives] bucket splashed %.1f m from the storm edge" % edge)
 		return 0.0
-	var given := storm.request_delay(tuning.bucket_delay, thrower_id)
+	var given := storm.request_delay(tuning.bucket_delay * mult, thrower_id)
 	Net.broadcast(self, &"_rpc_splash", [pos, given])
 	return given
+
+
+## Every tub on the map this round (all peers).
+func tubs() -> Array:
+	return get_tree().get_nodes_in_group(&"counter_items").filter(func(i: Node) -> bool:
+		return i is CounterItem and i.kind == &"tub" and not i.is_queued_for_deletion())
+
+
+# NET: server. One tub on the ground next to every well (`tub_offset` meta, local to the well).
+func _spawn_tubs() -> void:
+	var counterplay := GameEvents.system(&"counterplay") as CounterplayManager
+	if counterplay == null:
+		return
+	var n := 0
+	for w: Node3D in get_tree().get_nodes_in_group(&"well"):
+		var offset: Vector3 = w.get_meta(&"tub_offset", Vector3(1.5, 0.0, 0.0))
+		counterplay.spawn_item(&"tub", _ground(w.global_transform * offset) + Vector3.UP * 0.05)
+		n += 1
+	print("[Objectives] %d tubs out" % n)
+
+
+# The tub hint for `player`: carrying a full tub, or helping someone carry one.
+func _tub_line(player: Node) -> String:
+	if player == null or not GameSettings.enabled(&"bucket_brigade"):
+		return ""
+	var me := int(player.get(&"peer_id"))
+	for t: CounterItem in tubs():
+		if not t.filled:
+			continue
+		if t.carrier_id == me:
+			return "FULL TUB · %s" % ("TWO OF YOU: FAST" if t.helper_id != 0 else "HEAVY: GET A FRIEND RIGHT NEXT TO YOU")
+		if t.helper_id == me:
+			var carrier := Players.get_player(t.carrier_id) as Player
+			return "HELPING %s CARRY THE TUB · STAY CLOSE" % (carrier.display_name.to_upper() if carrier else "")
+	return ""
 
 
 # ------------------------------------------------------------------ RPCs (every peer)

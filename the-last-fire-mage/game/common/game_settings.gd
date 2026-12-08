@@ -118,7 +118,9 @@ const DEFS: Array[Dictionary] = [
 	{"id": "boat_parts", "label": "Boat parts needed", "tab": "Villagers", "kind": "choice",
 		"options": ["3", "4", "5", "6", "7"], "default": "5"},
 	{"id": "bucket_brigade", "label": "Bucket brigade", "tab": "Firestorm", "kind": "toggle",
-		"help": "I02: fill a bucket at the sea or a mooring, throw it at the storm edge: the fire waits 5 s (max 15 s per ring)."},
+		"help": "I02: fill a bucket at the sea, a mooring or a well, throw it at the storm edge: the fire waits 5 s (max 15 s per ring)."},
+	{"id": "bucket_tub", "label": "Big tubs at the wells", "tab": "Firestorm", "kind": "toggle",
+		"help": "I02: a full tub is slow for one villager but fast for two walking together, and holds the fire twice as long."},
 	{"id": "bucket_delay", "label": "Seconds per bucket", "tab": "Firestorm", "kind": "mult",
 		"targets": [["ObjectiveTuning", "bucket_delay"]]},
 	# Phase 6 features (S21)

@@ -132,7 +132,7 @@ resolves it at ROLE_REVEAL and broadcasts `_rpc_modifier(id)` (late joiners get 
 modifier's tuning through the overlay and clears it at LOBBY. API: `active`, `current() -> RoundModifier`,
 `static find(id)`, `static ids()`, signal `modifier_changed(id)`. `RoundModifier` = id, label, blurb, tuning dict.
 Set: chicken_chaos (×5 chickens), fog_night (WorldManager), low_gravity, tiny_mage (smaller, quicker Mage; looks scaled
-here), last_villager_wings (the last-stand villager gets low gravity + higher jump), chicken_rebirth (I08, child
+here; S21b: `Player._update_stance` follows a radius change live, not only on tuning load), last_villager_wings (the last-stand villager gets low gravity + higher jump), chicken_rebirth (I08, child
 `ChickenRebirth`: a villager who dies in HUNT hatches 3 s later as a quick, fragile, player-controlled chicken, once per
 round; static `is_chicken(player)` (meta `&"reborn_chicken"`); not a living villager, can't carry (InteractManager),
 a Mage kill on it gives chicken power (PowerManager) and is final, Scoring keeps the first death time). It connects `phase_changed` in
@@ -316,7 +316,10 @@ mage power (PowerManager).
 scenes. Server applies effects only through `request_stun(target, seconds, source_id)` (diminishing
 returns) and `Player.set_speed_modifier`.
 S21 I02: `CounterItem.filled` (synced): a carried bucket fills near water (`ObjectiveManager.server_bucket_fill`), is
-slower to carry, and splashes where it lands or hits (`server_bucket_splash`).
+slower to carry, and splashes where it lands or hits (`server_bucket_splash`). The server re-sends the carrier's
+`carry` speed modifier whenever `carry_speed_multiplier()` changes while carried (S21b: filling now slows you).
+S21b I02: kind `&"tub"` (never breaks, hits like a bucket): synced `helper_id` = the closest other living villager within
+`tub_help_radius` of the carrier (server); speed `tub_empty_speed` / `tub_alone_speed` / `tub_team_speed`.
 
 ## Objectives (S21, I01 / I02)
 `ObjectiveManager` (`Systems/Objectives`, `&"objectives"`, tuning `ObjectiveTuning`): escape boat and bucket brigade.
@@ -331,6 +334,11 @@ villagers see a beacon and a HUD line; the Mage sees nothing), BOAT_DOCKED (`boa
 Buckets: `server_bucket_fill(pos)` (a mooring, a `well` node, or wading below sea level), `server_bucket_splash(pos,
 thrower)` → `FirestormManager.request_delay(bucket_delay)` when it lands within `bucket_edge_distance` of the storm
 edge. Settings: `escape_boat`, `boat_call_stage`, `boat_parts` (Villagers), `bucket_brigade`, `bucket_delay` (Firestorm).
+S21b: `server_bucket_splash(pos, thrower, mult)` (a tub = `tub_delay_mult` buckets, same per-stage cap). Wells = group
+`well`: `Well` props (`game/objectives/well.gd`, OliveYard + LaurelYard) and the Cistern landmark's Marker3D, all in
+`town.tscn` `Wells`; meta `tub_offset`. At HEAD_START the server spawns one tub per well through
+`CounterplayManager.spawn_item(&"tub")` (setting `bucket_tub`); `tubs()`; the HUD Objective line shows the tub
+carrier/helper hint before the boat line.
 
 ## Spectator
 `SpectatorManager` (local per peer): on the local player's death (or role SPECTATOR) switch to its own

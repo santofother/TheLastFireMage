@@ -943,6 +943,11 @@ func _move_paying_step_debt(delta: float) -> void:
 func _update_stance() -> void:
 	if tuning == null:
 		return
+	# S21b (I09): a round modifier can change the radius after the tuning loaded (Tiny Mage); follow it live.
+	var capsule := _collision.shape as CapsuleShape3D
+	if not is_equal_approx(capsule.radius, tuning.radius):
+		capsule.radius = tuning.radius
+		(_body_mesh.mesh as CapsuleMesh).radius = tuning.radius
 	var crouched := tuning.height - air_tuck_lift if air_tuck_lift > 0.0 else tuning.crouch_height
 	var height := crouched if is_crouching and is_alive else tuning.height
 	if is_equal_approx(_standing_height, height):

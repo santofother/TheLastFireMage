@@ -22,7 +22,8 @@ Bindings from `the-last-fire-mage/project.godot`. Movement features below requir
 | Mage extras (S21) | 1 Ember Ears · 2 Disguise · 3 Fire rune · 4 Flare · 5 Creepy broadcast (the HUD shows which are ready) |
 | Dead: switch view (S21) | H switches between seagull and overhead (if the host allows both) |
 | Boat parts (S21) | E picks up a part crate; carry it to the mooring with the beacon. When the boat docks, stand on the mooring to escape |
-| Bucket (S21) | Carry a bucket into the sea or onto a mooring to fill it, then throw it (left mouse) at the fire wall |
+| Bucket (S21) | Carry a bucket into the sea, onto a mooring or to a well to fill it, then throw it (left mouse) at the fire wall |
+| Tub (S21b) | Same as a bucket, but a full tub is slow alone: a second villager walking right next to you makes it fast |
 | Fish-slap ring (S21, lobby) | Left mouse button inside the rope ring on the quay slaps the player in front of you |
 | Ledge catch (S21) | Falling just short of a ledge while holding movement toward it pulls you up (host setting "Rooftop planks") |
 | Seagull (S21) | WASD fly · mouse look · Space up · Ctrl/C down · Shift fast · LMB squawk · E grab/drop a chicken · RMB poop on the Mage |

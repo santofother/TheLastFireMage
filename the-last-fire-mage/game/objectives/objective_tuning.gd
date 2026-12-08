@@ -23,3 +23,13 @@ extends Tuning
 @export var bucket_delay := 5.0
 ## TUNE: m from the storm edge (either side) a full bucket must land to count.
 @export var bucket_edge_distance := 5.0
+## TUNE(S21b): a full tub splashes for this many buckets (still capped per ring).
+@export var tub_delay_mult := 2.0
+## TUNE(S21b): carry speed with an empty tub.
+@export var tub_empty_speed := 0.85
+## TUNE(S21b): carry speed with a full tub and nobody helping.
+@export var tub_alone_speed := 0.45
+## TUNE(S21b): carry speed with a full tub while another villager walks alongside.
+@export var tub_team_speed := 0.85
+## TUNE(S21b): m from the carrier another villager counts as helping with the tub.
+@export var tub_help_radius := 2.5

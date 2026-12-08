@@ -103,7 +103,8 @@ Pillars: chaotic, social (proximity voice), risky parkour, escalating mage, comp
 - Mage must keep power above a threshold that rises over the rings; below it the Mage loses 10 HP/s (no instant death, P1).
 - Villagers lost to the storm, falls or bleeding out (not revived) feed the Mage's power like a kill (P1).
 - S21: rings are planned at the start of the hunt; the last ring always holds a boat mooring. A full bucket thrown at
-  the fire wall holds the storm back 5 s (15 s max per ring). A storm compass arrow points to safety when you're
+  the fire wall holds the storm back 5 s (15 s max per ring). S21b: three wells in town also fill buckets; a big
+  tub at each well holds it back 10 s, but full it is slow for one villager and fast for two walking together. A storm compass arrow points to safety when you're
   outside the next ring.
 - Clear warnings without clutter (P1): the ring status flashes for 3 s every 30 s; "in the firestorm, losing N HP/s" and the Mage's "power too low" always show; villagers never see the Mage's power; a ping tells you when you're outside the next ring.
 

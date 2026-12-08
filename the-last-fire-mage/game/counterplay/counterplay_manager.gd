@@ -110,7 +110,7 @@ static func stun_targets(source_id: int) -> Array:
 ## NET: server only. Applies the effect of `item` hitting `mage` (any stun target, villagers included).
 func apply_item_hit(item: CounterItem, mage: Node) -> void:
 	match item.kind:
-		&"bucket":
+		&"bucket", &"tub": # S21b: a thrown tub hits like a bucket
 			request_stun(mage, tuning.stun_duration, item.thrower_id)
 			var abilities := mage.get_ability(&"MageAbilities") as Node if mage.has_method(&"get_ability") else null
 			if abilities and abilities.has_method(&"extinguish"):
