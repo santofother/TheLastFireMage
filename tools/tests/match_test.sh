@@ -14,6 +14,8 @@ for scenario in ${MATCH_CASES:-timeout all_dead mage_died mage_left late_join tw
 	common=(--headless --path "$ROOT/the-last-fire-mage" res://game/match/tests/match_test.tscn -- --no-steam "--port=$port" "--match-case=$scenario" --map=res://game/map/test_arena.tscn)
 	tune="match.head_start_time=0.6,match.hunt_time=3,match.results_time=0.5"
 	if [ "$scenario" = timeout ]; then tune="match.head_start_time=2,match.hunt_time=10,match.results_time=0.5"; fi
+	# late_join: the late client boots (~2 s) during the hunt, so the hunt must outlast its join.
+	if [ "$scenario" = late_join ]; then tune="match.head_start_time=0.6,match.hunt_time=12,match.results_time=0.5"; fi
 	auto=(--autostart --autostart-players=3 --mage-id=1)
 	if [ "$scenario" = mage_left ]; then auto=(); fi
 	if [ "$scenario" = all_dead ]; then auto=(--autostart --autostart-players=3); fi

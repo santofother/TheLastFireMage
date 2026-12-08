@@ -141,9 +141,16 @@ func _exercise_outcome() -> void:
 			Players.get_player(mages[1]).health.kill(0, &"firestorm")
 		"late_join":
 			# A spectator must be ignored by the all-villagers-dead condition.
-			get_tree().create_timer(1.4).timeout.connect(func() -> void:
-				for p in Players.alive_with_role(Enums.Role.VILLAGER):
-					p.health.kill(_match.mage_id, &"test"))
+			# WHY: a fixed 1.4 s often fired before the late client finished booting (~2 s), so it got the result
+			# before its HUNT snapshot. Wait until it is in the roster as SPECTATOR, then give the snapshot a moment.
+			var waited := 0.0
+			while _match.roles.size() < 3 and waited < 8.0:
+				await get_tree().create_timer(0.1).timeout
+				waited += 0.1
+			_check(_match.roles.size() == 3, "late client joined during the hunt")
+			await get_tree().create_timer(0.5).timeout
+			for p in Players.alive_with_role(Enums.Role.VILLAGER):
+				p.health.kill(_match.mage_id, &"test")
 
 
 func _on_result(winner: int, reason: String) -> void:
