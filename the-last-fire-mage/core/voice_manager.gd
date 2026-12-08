@@ -17,6 +17,9 @@ extends Node
 ##   set_speaker_effect(peer, preset, strength)   per-speaker distortion / pitch-down / reverb (core/voice/voice_fx.gd),
 ##   set_voice_group(peer, group) + `voice_rules`  who hears whom (data-driven table below),
 ##   tx_kbps / rx_kbps / status_line()             bandwidth and loss stats for the F3 overlay.
+##   S21: `local_reach` (0 normal, 1 whisper, 2 shout: set by the game each frame, travels in every packet; receivers
+##   scale the falloff by REACH_SCALE), `set_listener_range_mult(mult)` (local: hear everyone further, Ember Ears),
+##   `speaker_reach(peer)`, `is_speaking(peer)`. CLI `--voice-reach=N` forces the reach (tests).
 # WHY: voices were too quiet in playtests and were fixed (MIC_GAIN, full/silent distance, max_distance = 0).
 # CONTRACT: do not lower MIC_GAIN, full_volume_distance or silent_distance, or re-enable max_distance, without the user.
 
@@ -32,6 +35,8 @@ const GROUP_DEAD := &"dead"
 ## Missing entries mean 1.0. The GDD says living and dead both use proximity chat at the same range;
 ## dead players also hear each other everywhere so the dead can coordinate.
 const RULE_GLOBAL := INF
+## S21 (I04): falloff multiplier per packet `reach`: normal, whisper, shout.
+const REACH_SCALE: Array[float] = [1.0, 0.2, 1.6]
 # TUNE: edit this table (or call set_voice_rule at runtime) to change who hears whom.
 const DEFAULT_RULES := {
 	GROUP_ALIVE: {GROUP_ALIVE: 1.0, GROUP_DEAD: 1.0},
@@ -69,6 +74,12 @@ var loopback := false ## play own mic locally (debug)
 var use_compression := true ## false = RAW 16-bit PCM
 var use_fec := true ## send a low-rate copy of the previous chunk in every packet (recovers single losses)
 var voice_rules: Dictionary = DEFAULT_RULES.duplicate(true) ## see DEFAULT_RULES
+## S21: this peer's voice reach (0 normal, 1 whisper, 2 shout). The game sets it every frame.
+var local_reach := 0
+## S21: local multiplier on every proximity distance this peer hears (Ember Ears). 1.0 = normal.
+var listener_range_mult := 1.0
+var _forced_reach := -1 # --voice-reach=N (tests)
+var _reach := {} ## peer_id -> reach of its last packet
 var tx_kbps := 0.0 ## voice payload sent, kbit/s (updated once a second)
 var rx_kbps := 0.0 ## voice payload received, kbit/s
 var chunks_suppressed := 0 ## silent chunks not sent (diagnostics/tests)
@@ -114,6 +125,7 @@ var _f4_was_down := false
 func _ready() -> void:
 	_headless = DisplayServer.get_name() == "headless"
 	loopback = NetworkManager.args.has("voice-loopback")
+	_forced_reach = int(NetworkManager.args.get("voice-reach", -1))
 	use_compression = not NetworkManager.args.has("voice-raw")
 	use_fec = not NetworkManager.args.has("voice-no-fec")
 	var lp := AudioStreamPlayer.new()
@@ -228,6 +240,22 @@ func get_voice_group(peer_id: int) -> StringName:
 
 
 ## Change one rule at runtime (see DEFAULT_RULES for the meaning of `scale`).
+## S21: local multiplier on every proximity distance this peer hears (1.0 = normal). Global rules stay global.
+func set_listener_range_mult(mult: float) -> void:
+	listener_range_mult = maxf(0.01, mult)
+
+
+## S21: reach (0 normal, 1 whisper, 2 shout) of `peer_id`'s last voice packet.
+func speaker_reach(peer_id: int) -> int:
+	return int(_reach.get(peer_id, 0))
+
+
+## True while `peer_id`'s voice was heard in the last SPEAKING_TIMEOUT seconds.
+func is_speaking(peer_id: int) -> bool:
+	var sp: Dictionary = _speakers.get(peer_id, {})
+	return not sp.is_empty() and Time.get_ticks_msec() / 1000.0 - float(sp["last"]) < SPEAKING_TIMEOUT
+
+
 func set_voice_rule(speaker_group: StringName, listener_group: StringName, scale: float) -> void:
 	if not voice_rules.has(speaker_group):
 		voice_rules[speaker_group] = {}
@@ -439,7 +467,8 @@ func _send(data: PackedByteArray, codec: int, gained: PackedFloat32Array) -> voi
 	if loopback:
 		_receive(_loop_sp, seq, _decode(data, codec), red)
 	if NetworkManager.is_in_session():
-		_voice_packet.rpc(seq, data, codec, red, String(get_voice_group(multiplayer.get_unique_id())))
+		var reach := _forced_reach if _forced_reach >= 0 else local_reach
+		_voice_packet.rpc(seq, data, codec, red, String(get_voice_group(multiplayer.get_unique_id())), reach)
 		packets_sent += 1
 		_tx_bytes += data.size() + red.size() + 6
 
@@ -449,11 +478,16 @@ func _send(data: PackedByteArray, codec: int, gained: PackedFloat32Array) -> voi
 # NET: sender -> everyone. UNRELIABLE (not ordered): the receiver reorders by `seq` itself.
 # `red` = encode_redundant() of chunk seq-1 (empty if FEC is off or seq-1 was not speech).
 @rpc("any_peer", "call_remote", "unreliable", 2)
-func _voice_packet(seq: int, data: PackedByteArray, codec: int, red: PackedByteArray, group: String = "alive") -> void:
+func _voice_packet(seq: int, data: PackedByteArray, codec: int, red: PackedByteArray, group: String = "alive",
+		reach: int = 0) -> void:
 	packets_received += 1
 	_rx_bytes += data.size() + red.size() + 6
 	var sender := multiplayer.get_remote_sender_id()
 	_groups[sender] = StringName(group) # the sender's own group travels with its packets
+	reach = clampi(reach, 0, REACH_SCALE.size() - 1)
+	if int(_reach.get(sender, 0)) != reach:
+		print("[Voice] %d reach %d" % [sender, reach])
+	_reach[sender] = reach
 	var sp: Dictionary = _speakers.get(sender, {})
 	if sp.is_empty():
 		return
@@ -650,6 +684,7 @@ func _update_speakers(now: float) -> void:
 			vol = 0.0
 		elif not is_inf(scale):
 			var d := node.global_position.distance_to(from)
+			scale *= REACH_SCALE[int(_reach.get(id, 0))] * listener_range_mult # S21: whisper/shout, Ember Ears
 			var full := full_volume_distance * scale
 			var fade := clampf((d - full) / maxf(0.001, silent_distance * scale - full), 0.0, 1.0)
 			vol = 1.0 - fade * fade

@@ -1,5 +1,9 @@
 ## Server-validated knife, Ignite and Fire Wave; owner input and replicated feedback.
 ## Owner: S09. API: power_multiplier, tuning, cooldown_left(), is_ignited().
+## S21 Mage extras (keys 1-5, `PlayerInput.extra_pressed`): `EXTRAS` (id -> [key, min tier shown on the HUD, setting]),
+## `extra_state(id) -> String` (HUD), `ears_left` / `broadcast_left` (every peer). Server checks setting, tier,
+## cooldown and charges. Built so far: I05 ember_ears (owner hears further via VoiceManager.set_listener_range_mult),
+## I25 creepy_broadcast (owner's voice group SpectatorManager.GROUP_BROADCAST = heard everywhere, one charge).
 class_name MageAbilities
 extends Node3D
 
@@ -8,7 +12,23 @@ var power_multiplier := 1.0
 ## Private tuning copy; mage_combat CLI overrides are supported.
 var tuning: MageCombatTuning
 var _player: Player
-var _cooldowns := {&"knife": 0.0, &"ignite": 0.0, &"fire_wave": 0.0, &"locate": 0.0}
+var _cooldowns := {&"knife": 0.0, &"ignite": 0.0, &"fire_wave": 0.0, &"locate": 0.0,
+	&"ember_ears": 0.0, &"disguise": 0.0, &"fire_rune": 0.0, &"flare": 0.0, &"creepy_broadcast": 0.0}
+## S21: id -> [key 1-5, minimum power tier (as the HUD counts, 1 = start), host setting id].
+const EXTRAS := {
+	&"ember_ears": [1, 1, &"ember_ears"],
+	&"disguise": [2, 1, &"mage_disguise"],
+	&"fire_rune": [3, 2, &"fire_rune"],
+	&"flare": [4, 3, &"flare"],
+	&"creepy_broadcast": [5, 1, &"creepy_broadcast"],
+}
+## Extras that exist in this build (the rest show as "soon" and are refused).
+const BUILT_EXTRAS: Array[StringName] = [&"ember_ears", &"creepy_broadcast"]
+## Seconds of Ember Ears left. Every peer.
+var ears_left := 0.0
+## Seconds of creepy broadcast left. Every peer.
+var broadcast_left := 0.0
+var _charges := {&"creepy_broadcast": 1} # server + every peer (mirrored by _rpc_charges)
 var _ignite_left := 0.0
 var _power_tier := 0
 var _flame: MeshInstance3D
@@ -32,6 +52,7 @@ func _physics_process(delta: float) -> void:
 	for key in _cooldowns:
 		_cooldowns[key] = maxf(0.0, float(_cooldowns[key]) - delta)
 	_ignite_left = maxf(0.0, _ignite_left - delta)
+	_tick_extras(delta)
 	_flame.visible = is_ignited()
 	$Knife.visible = false
 	if _flame.visible: # FIX(mage model): burn on the held blade instead of in front of the capsule.
@@ -49,6 +70,10 @@ func _physics_process(delta: float) -> void:
 		_request(&"fire_wave", aim)
 	if _player.input.ability_3_pressed:
 		_request(&"locate", aim)
+	if _player.input.extra_pressed != 0:
+		var extra := extra_for_key(_player.input.extra_pressed)
+		if extra != &"":
+			_request(extra, aim)
 
 func _request(ability: StringName, aim: Vector3) -> void:
 	if cooldown_left(ability) > 0.0:
@@ -73,6 +98,9 @@ func _rpc_request(ability: StringName, aim: Vector3) -> void:
 	# WHY: pitch is not replicated by Player; allow pitch but reject backwards forged aim.
 	if aim.dot(-_player.global_basis.z) < cos(deg_to_rad(80.0)):
 		return
+	if EXTRAS.has(ability):
+		_server_extra(ability, aim)
+		return
 	var cooldown := tuning.knife_cooldown
 	if ability == &"ignite":
 		cooldown = tuning.ignite_cooldown
@@ -94,6 +122,13 @@ func _rpc_cast(ability: StringName, cooldown: float, duration: float) -> void:
 	_cooldowns[ability] = cooldown
 	if ability == &"ignite":
 		_ignite_left = duration
+	elif ability == &"ember_ears":
+		ears_left = duration
+		_apply_ears(true)
+	elif ability == &"creepy_broadcast":
+		broadcast_left = duration
+		_apply_broadcast(true)
+		Sfx.play_2d(&"mage_broadcast", &"SFX")
 	# FIX(mage model): the model plays confirmed casts on every peer; the placeholder knife box is hidden.
 	_player.get_node("MageVisual").play_cast(ability)
 
@@ -211,6 +246,89 @@ func _rpc_extinguish() -> void:
 ## True while the knife burns, on every peer.
 func is_ignited() -> bool:
 	return _ignite_left > 0.0
+
+# ------------------------------------------------------------------ S21 Mage extras
+
+## Extra bound to key `n` (1-5), or &"".
+static func extra_for_key(n: int) -> StringName:
+	for id in EXTRAS:
+		if int(EXTRAS[id][0]) == n:
+			return id
+	return &""
+
+
+## HUD text for an extra: "OFF", "SOON", "TIER n", "USED", "12s" or "READY". Every peer.
+func extra_state(id: StringName) -> String:
+	var def: Array = EXTRAS[id]
+	if not GameSettings.enabled(def[2]):
+		return "OFF"
+	if id not in BUILT_EXTRAS:
+		return "SOON"
+	if _power_tier + 1 < int(def[1]):
+		return "TIER %d" % int(def[1])
+	if int(_charges.get(id, 1)) <= 0:
+		return "USED"
+	var left := cooldown_left(id)
+	return "READY" if left <= 0.0 else "%.0fs" % ceilf(left)
+
+
+## NET: server only, after `_rpc_request` validated sender, control, cooldown and aim.
+func _server_extra(id: StringName, _aim: Vector3) -> void:
+	var def: Array = EXTRAS[id]
+	if id not in BUILT_EXTRAS or not GameSettings.enabled(def[2]) or _power_tier + 1 < int(def[1]):
+		return
+	if int(_charges.get(id, 1)) <= 0:
+		return
+	if _charges.has(id):
+		Net.broadcast(self, &"_rpc_charges", [id, int(_charges[id]) - 1])
+	match id:
+		&"ember_ears":
+			Net.broadcast(self, &"_rpc_cast", [id, tuning.ember_ears_cooldown, tuning.ember_ears_time])
+		&"creepy_broadcast":
+			Net.broadcast(self, &"_rpc_cast", [id, 1.0, tuning.broadcast_time])
+	print("[Mage] extra %s by %d" % [id, _player.peer_id])
+
+
+@rpc("any_peer", "call_local", "reliable")
+func _rpc_charges(id: StringName, left: int) -> void:
+	if Net.from_server(self):
+		_charges[id] = left
+
+
+func _tick_extras(delta: float) -> void:
+	if ears_left > 0.0:
+		ears_left -= delta
+		if ears_left <= 0.0:
+			_apply_ears(false)
+	if broadcast_left > 0.0:
+		broadcast_left -= delta
+		if broadcast_left <= 0.0:
+			_apply_broadcast(false)
+
+
+## True on the peer whose human plays this mage (bots and other peers: false).
+func _is_human_owner() -> bool:
+	return _player.is_multiplayer_authority() and _player == Players.local_player()
+
+
+func _apply_ears(on: bool) -> void:
+	if _is_human_owner():
+		VoiceManager.set_listener_range_mult(tuning.ember_ears_mult if on else 1.0)
+		if on:
+			Sfx.play_2d(&"ember_ears", &"SFX")
+
+
+func _apply_broadcast(on: bool) -> void:
+	if _is_human_owner():
+		VoiceManager.set_voice_group(_player.peer_id, SpectatorManager.GROUP_BROADCAST if on else &"alive")
+
+
+func _exit_tree() -> void:
+	if ears_left > 0.0:
+		_apply_ears(false)
+	if broadcast_left > 0.0:
+		_apply_broadcast(false)
+
 
 ## Seconds until an ability is ready; HUD countdown mirrors server-approved casts.
 func cooldown_left(ability: StringName) -> float:

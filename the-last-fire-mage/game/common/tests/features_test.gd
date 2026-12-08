@@ -4,7 +4,9 @@ extends Node
 ## last words (I26), crown (I27), storm compass (I30). Phase 2: modifier overlay + low gravity (I09), launch a
 ## friend (I16), harbour cannon (I20), day to night (I21), chicken hat (I22), waves (I19), edge walls.
 ## With `--features-off` the runner turns every toggle off and each check expects the feature to do nothing.
-## The "on" run also picks `--setting=modifier=low_gravity`. Later phases add their checks here.
+## The "on" run also picks `--setting=modifier=low_gravity`. Phase 3: voice reach + listener mult units, Mage extras
+## Ember Ears (I05) and creepy broadcast (I25) before the villagers die, seagull view (I07) after the host dies.
+## Later phases add their checks here.
 ## NET: host = server; bots are idle (this test drives them).
 
 var _fails := 0
@@ -54,7 +56,9 @@ func _run() -> void:
 	(GameEvents.system(&"power") as PowerManager).add_power(10000.0, &"test")
 	await _ticks(10)
 	await _phase2()
+	await _phase3_mage()
 	await _phase1()
+	await _phase3_dead()
 	print("[TEST] FEATURES %s (%d failures)" % ["PASSED" if _fails == 0 else "FAILED", _fails])
 	get_tree().quit(0 if _fails == 0 else 1)
 
@@ -87,6 +91,11 @@ func _units() -> void:
 	var doubled := is_equal_approx(ft.launch_up, base * 2.0)
 	GameSettings.set_overlay({})
 	_check(doubled and is_equal_approx(ft.launch_up, base), "modifier overlay patches tuning and undoes it")
+	VoiceManager.set_listener_range_mult(2.5)
+	var mult_ok := is_equal_approx(VoiceManager.listener_range_mult, 2.5)
+	VoiceManager.set_listener_range_mult(1.0)
+	_check(mult_ok and VoiceManager.REACH_SCALE == [1.0, 0.2, 1.6] and MageAbilities.extra_for_key(1) == &"ember_ears"
+		and MageAbilities.extra_for_key(5) == &"creepy_broadcast", "voice reach scales, listener mult, extra keys")
 
 
 func _phase1() -> void:
@@ -260,6 +269,60 @@ func _phase2() -> void:
 		interact.force_release(_me.peer_id)
 		await _ticks(2)
 		_check(not hen.on_head, "dropping the chicken takes the hat off")
+
+
+func _phase3_mage() -> void:
+	var hud := GameEvents.system(&"hud") as Hud
+	var ab := _mage.get_ability(&"MageAbilities") as MageAbilities
+	var aim := -_mage.global_basis.z
+	ab.call(&"_rpc_request", &"ember_ears", aim)
+	await _ticks(3)
+	_expect(ab.ears_left > 0.0 and ab.cooldown_left(&"ember_ears") > 20.0, ab.ears_left <= 0.0 and ab.extra_state(&"ember_ears") == "OFF",
+		"Ember Ears (%.1fs, %s)" % [ab.ears_left, ab.extra_state(&"ember_ears")])
+	ab.call(&"_rpc_request", &"creepy_broadcast", aim)
+	await _ticks(4)
+	_expect(ab.broadcast_left > 0.0 and ab.extra_state(&"creepy_broadcast") == "USED" and hud.voice_reach.broadcast_text != "",
+		ab.broadcast_left <= 0.0 and hud.voice_reach.broadcast_text == "", "creepy broadcast (%s)" % hud.voice_reach.broadcast_text)
+	_check(ab.extra_state(&"disguise") == "SOON", "unbuilt extras show SOON on the HUD")
+
+
+func _phase3_dead() -> void:
+	var sm := GameEvents.system(&"spectator") as SpectatorManager
+	_check(sm.is_spectating, "host spectates after dying")
+	_expect(sm.view_mode == &"seagull", sm.view_mode == &"overhead", "dead view starts as %s" % sm.view_mode)
+	await _until(func() -> bool: return sm.seagull_of(_me.peer_id) != null, 120)
+	var gull := sm.seagull_of(_me.peer_id)
+	_expect(gull != null and gull.is_multiplayer_authority(), gull == null, "own seagull spawned")
+	if gull == null:
+		return
+	# Poop on the Mage from 5 m up.
+	var counter := GameEvents.system(&"counterplay") as CounterplayManager
+	counter.set(&"_last_stun_by_source", {}) # the host's chicken throw earlier would block a second stun
+	gull.global_position = _mage.global_position + Vector3.UP * 5.0
+	await _ticks(2)
+	var hud := GameEvents.system(&"hud") as Hud
+	var hit := gull.server_poop()
+	await _ticks(3)
+	_check(hit and _mage.stun_time_left() > 0.0 and hud.splat_fx.left > 0.0, "seagull poop stuns + splats the Mage")
+	_check(not gull.server_poop(), "poop has a cooldown")
+	# Grab a chicken and drop it.
+	var free := get_tree().get_nodes_in_group("chickens").filter(func(c: Node) -> bool:
+		return c is Chicken and c.health.is_alive and not c.is_hidden and c.carrier_id == 0 and c.gull_id == 0)
+	if not free.is_empty():
+		var hen := free[0] as Chicken
+		gull.global_position = hen.global_position + Vector3.UP * 1.0
+		await _ticks(2)
+		gull.server_grab()
+		gull.global_position += Vector3.UP * 4.0
+		await _ticks(6)
+		_check(hen.gull_id == _me.peer_id and gull.carrying == hen.name and hen.global_position.y > gull.global_position.y - 1.0,
+			"seagull carries a chicken")
+		gull.server_grab()
+		await _ticks(2)
+		_check(hen.gull_id == 0 and gull.carrying == &"", "seagull drops it")
+	sm.set_view_mode(&"overhead")
+	await _until(func() -> bool: return sm.seagull_of(_me.peer_id) == null, 60)
+	_check(sm.view_mode == &"overhead" and sm.seagull_of(_me.peer_id) == null, "H: back to overhead, seagull gone")
 
 
 func _until(cond: Callable, frames: int) -> bool:

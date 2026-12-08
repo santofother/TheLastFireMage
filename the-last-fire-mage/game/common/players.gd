@@ -5,6 +5,8 @@ extends RefCounted
 ## Local server-side bots (S07) get peer ids from here upward, so they never collide with real peer ids
 ## in practice and are easy to spot in logs. CONTRACT.
 const BOT_ID_BASE := 1_000_000
+## Bot ids stay below BOT_ID_BASE + BOT_ID_SPAN.
+const BOT_ID_SPAN := 1000
 
 
 ## All player nodes (alive and dead).
@@ -37,8 +39,11 @@ static func alive_with_role(role: int) -> Array[Node]:
 	return out
 
 
+## True for server bot ids (BOT_ID_BASE .. BOT_ID_BASE + BOT_ID_SPAN - 1).
+## FIX(S21, Claude): was `>= BOT_ID_BASE`, but real ENet peer ids are random up to 2^31, so most real clients
+## counted as bots (late-join snapshots in Funky/Interact skipped them). The span keeps a collision ~1 in 2 million.
 static func is_bot_id(peer_id: int) -> bool:
-	return peer_id >= BOT_ID_BASE
+	return peer_id >= BOT_ID_BASE and peer_id < BOT_ID_BASE + BOT_ID_SPAN
 
 
 static func _tree() -> SceneTree:

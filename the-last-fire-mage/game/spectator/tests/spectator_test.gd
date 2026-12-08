@@ -7,6 +7,8 @@ var failed := false
 
 func _ready() -> void:
 	await get_tree().process_frame
+	# FIX(S21, Claude): S21 made the seagull the default dead view; this test covers the overhead camera.
+	GameSettings.apply_cli("dead_seagull=off")
 	var mgr := $Spectator as SpectatorManager
 	var p := preload("res://game/player/player.tscn").instantiate() as Player
 	p.peer_id = 1

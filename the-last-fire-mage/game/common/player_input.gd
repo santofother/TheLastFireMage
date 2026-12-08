@@ -25,6 +25,8 @@ var ability_2_pressed := false
 var ability_3_pressed := false
 ## Flop key (X): go limp / get back up. Read by PlayerFunk.
 var flop_pressed := false
+## S21: Mage extra pressed this tick (keys 1–5 = `mage_extra_1`..`5`), 0 = none.
+var extra_pressed := 0
 
 
 ## Clears everything (used while input is locked or the menu is open).
@@ -50,6 +52,7 @@ func clear_edges() -> void:
 	ability_2_pressed = false
 	ability_3_pressed = false
 	flop_pressed = false
+	extra_pressed = 0
 
 
 ## Reads the InputMap actions (local human). Call once per physics tick. Mouse look is set separately
@@ -69,3 +72,7 @@ func fill_from_devices() -> void:
 	ability_2_pressed = Input.is_action_just_pressed(&"ability_2")
 	ability_3_pressed = Input.is_action_just_pressed(&"ability_3")
 	flop_pressed = Input.is_action_just_pressed(&"flop")
+	extra_pressed = 0
+	for i in range(1, 6):
+		if Input.is_action_just_pressed(StringName("mage_extra_%d" % i)):
+			extra_pressed = i

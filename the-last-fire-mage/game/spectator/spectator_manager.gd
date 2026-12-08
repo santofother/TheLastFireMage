@@ -9,6 +9,10 @@ extends Node3D
 ## NET: spectating peers also broadcast their ghost position (`_rpc_ghost`, unreliable, ~10 Hz) so dead players
 ## see each other on the glass. Only peers that are spectating draw those ghosts; living players never do.
 ## Signals: `spectating_changed(on)`.
+## S21 I07: two views while dead: `view_mode` &"seagull" (a flying `Seagull` body everyone sees, spawned by the
+## server through the `Seagulls` spawner, owner authority) or &"overhead" (the glass). Settings `dead_seagull` /
+## `dead_overhead` (at least one stays on); seagull first when allowed; `spectate_switch` (H) toggles.
+## API: `view_mode`, `set_view_mode(mode)`, `seagull_of(peer_id) -> Seagull`, server `server_set_seagull(id, on)`.
 
 ## Fires when the local view enters or leaves the spectator camera.
 signal spectating_changed(on: bool)
@@ -30,6 +34,14 @@ void fragment() {
 	ALPHA = mix(0.07, 0.97, fog);
 }
 """
+
+const MODE_SEAGULL := &"seagull"
+const MODE_OVERHEAD := &"overhead"
+const GROUP_BROADCAST := &"mage_broadcast" # I25 (S21): the Mage's creepy broadcast
+## Local view while spectating (I07): MODE_SEAGULL or MODE_OVERHEAD.
+var view_mode: StringName = MODE_OVERHEAD
+var _gulls: Node3D
+var _gull_spawner: MultiplayerSpawner
 
 ## True while the local view is the spectator camera.
 var is_spectating := false
@@ -78,6 +90,21 @@ var _died_in_round := false
 func _ready() -> void:
 	register_voice_rules()
 	tuning = Tuning.load_tuning("res://game/spectator/tuning_spectator.tres", "spectator") as SpectatorTuning
+	_gulls = Node3D.new()
+	_gulls.name = "Seagulls"
+	add_child(_gulls)
+	_gull_spawner = MultiplayerSpawner.new()
+	_gull_spawner.name = "GullSpawner"
+	_gull_spawner.spawn_function = _spawn_gull
+	add_child(_gull_spawner)
+	_gull_spawner.spawn_path = _gull_spawner.get_path_to(_gulls)
+	GameEvents.phase_changed.connect(func(phase: int, _d: float) -> void:
+		if Net.is_server(self) and (phase == Enums.Phase.ROLE_REVEAL or phase == Enums.Phase.LOBBY):
+			for g in _gulls.get_children():
+				_retire_gull(g))
+	NetworkManager.peer_left.connect(func(id: int) -> void:
+		if Net.is_server(self) and _gull_node(id):
+			_gull_node(id).queue_free())
 	set_process(false)
 	GameEvents.player_died.connect(_on_player_died)
 	GameEvents.player_revived.connect(_on_player_revived)
@@ -107,6 +134,8 @@ func enter_spectator() -> void:
 	VoiceManager.listener = camera # WHY: dead players keep proximity voice, heard from where they watch
 	_set_voice_group(&"dead")
 	_start_last_words()
+	view_mode = MODE_SEAGULL if GameSettings.enabled(&"dead_seagull") else MODE_OVERHEAD
+	_apply_view_mode()
 	set_process(true)
 	print("[Spectator] enter peer=%d" % _own_peer)
 	spectating_changed.emit(true)
@@ -124,6 +153,9 @@ func exit_spectator() -> void:
 	elif is_instance_valid(_prev_listener):
 		VoiceManager.listener = _prev_listener
 	last_words_left = 0.0
+	if view_mode == MODE_SEAGULL:
+		request_seagull(false)
+	view_mode = MODE_OVERHEAD
 	_set_voice_group(&"alive")
 	_ghost.visible = false
 	_glass.visible = false
@@ -247,6 +279,11 @@ func _animate_ghost(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if is_spectating and event.is_action_pressed(&"spectate_switch"):
+		set_view_mode(MODE_OVERHEAD if view_mode == MODE_SEAGULL else MODE_SEAGULL)
+		return
+	if is_spectating and view_mode == MODE_SEAGULL:
+		return
 	if is_spectating and event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		_yaw -= event.relative.x * tuning.mouse_sensitivity
 		_pitch = clampf(_pitch - event.relative.y * tuning.mouse_sensitivity, -1.2, 0.2)
@@ -258,6 +295,10 @@ func _process(delta: float) -> void:
 		if last_words_left <= 0.0 and is_spectating:
 			_set_voice_group(&"dead")
 	if not is_spectating:
+		return
+	if view_mode == MODE_SEAGULL:
+		_tick_seagull_view()
+		_update_ping(delta)
 		return
 	var dir := Input.get_vector(&"move_left", &"move_right", &"move_forward", &"move_back")
 	if dir != Vector2.ZERO and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
@@ -427,12 +468,120 @@ func _start_last_words() -> void:
 	print("[Spectator] last words")
 
 
+# ------------------------------------------------------------------ I07 seagull view (S21)
+
+## Local: switch the dead view. Refused (stays) when the host turned that view off.
+func set_view_mode(mode: StringName) -> void:
+	if not is_spectating or mode == view_mode:
+		return
+	if mode == MODE_SEAGULL and not GameSettings.enabled(&"dead_seagull"):
+		return
+	if mode == MODE_OVERHEAD and not GameSettings.enabled(&"dead_overhead"):
+		return
+	view_mode = mode
+	_apply_view_mode()
+	print("[Spectator] view ", mode)
+
+
+## This peer's (or any peer's) seagull, or null (also while a removed gull is winding down). Every peer.
+func seagull_of(peer_id: int) -> Seagull:
+	var g := _gull_node(peer_id)
+	return null if g == null or g.has_meta(&"retiring") else g
+
+
+func _gull_node(peer_id: int) -> Seagull:
+	return _gulls.get_node_or_null(NodePath("Gull%d" % peer_id)) as Seagull if _gulls else null
+
+
+## Any peer: ask the server for (on) or to remove (off) our own seagull.
+func request_seagull(on: bool) -> void:
+	if Net.is_server(self):
+		server_set_seagull(multiplayer.get_unique_id() if multiplayer.has_multiplayer_peer() else 1, on)
+	elif Net.is_online(self):
+		_rpc_want_gull.rpc_id(1, on)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_want_gull(on: bool) -> void:
+	if Net.is_server(self):
+		server_set_seagull(Net.sender_id(self), on)
+
+
+## NET: server only. Spawns `id`'s seagull above its body (dead or spectator players only) or removes it.
+func server_set_seagull(id: int, on: bool) -> void:
+	var existing := _gull_node(id)
+	if not on:
+		if existing:
+			_retire_gull(existing)
+		return
+	if existing and existing.has_meta(&"retiring"): # old gull still winding down: try again once it is gone
+		get_tree().create_timer(GULL_RETIRE_TIME + 0.1).timeout.connect(server_set_seagull.bind(id, true))
+		return
+	var p := Players.get_player(id) as Player
+	if existing or p == null or not GameSettings.enabled(&"dead_seagull") or (p.is_alive and p.role != Enums.Role.SPECTATOR):
+		return
+	var pos := p.global_position + Vector3.UP * 6.0
+	pos.y = clampf(pos.y, tuning.gull_min_height + 2.0, tuning.gull_max_height - 2.0)
+	_gull_spawner.spawn({"id": id, "pos": pos, "yaw": p.rotation.y})
+	print("[Spectator] seagull for %d" % id)
+
+
+# WHY: the owner has sync authority, so freeing a gull at once raced its last sync packets ("Node not found
+# .../Sync" errors). The server first tells every peer to stop syncing and hide it, then frees it a moment later.
+const GULL_RETIRE_TIME := 0.6
+
+func _retire_gull(g: Node) -> void: # NET: server only
+	if g == null or g.is_queued_for_deletion() or g.has_meta(&"retiring"):
+		return
+	g.set_meta(&"retiring", true)
+	g.rpc(&"_rpc_retire")
+	get_tree().create_timer(GULL_RETIRE_TIME).timeout.connect(func() -> void:
+		if is_instance_valid(g):
+			g.queue_free())
+
+
+func _spawn_gull(data: Dictionary) -> Node: # every peer (spawner)
+	var g := (load("res://game/spectator/seagull.tscn") as PackedScene).instantiate() as Seagull
+	g.name = "Gull%d" % int(data["id"])
+	g.peer_id = int(data["id"])
+	g.position = data["pos"]
+	g.rotation.y = float(data.get("yaw", 0.0))
+	g.set_multiplayer_authority(int(data["id"]))
+	return g
+
+
+func _apply_view_mode() -> void:
+	var gull := view_mode == MODE_SEAGULL
+	_ghost.visible = not gull
+	_glass.visible = not gull
+	request_seagull(gull)
+	if not gull:
+		camera.make_current()
+		VoiceManager.listener = camera
+		_update_view()
+
+
+## Seagull view: once our gull exists, look through its camera and listen from it.
+func _tick_seagull_view() -> void:
+	var gull := seagull_of(_own_peer)
+	var both := GameSettings.enabled(&"dead_seagull") and GameSettings.enabled(&"dead_overhead")
+	_hint.text = ("[H] Overhead view   " if both else "") + "[LMB] Squawk   [E] Grab chicken   [RMB] Poop on the Mage" \
+		+ ("   (poop in %.0fs)" % gull.poop_ready_in if gull and gull.poop_ready_in > 0.0 else "")
+	if gull == null:
+		return
+	if not gull.camera.current:
+		gull.camera.make_current()
+	VoiceManager.listener = gull
+
+
 ## Game voice groups (S21): registered once on every peer; core/ only sees names and numbers.
 static func register_voice_rules() -> void:
 	VoiceManager.set_voice_rule(GROUP_LAST_WORDS, &"alive", VoiceManager.RULE_GLOBAL)
 	VoiceManager.set_voice_rule(GROUP_LAST_WORDS, &"dead", VoiceManager.RULE_GLOBAL)
 	VoiceManager.set_voice_rule(GROUP_LAST_WORDS, GROUP_LAST_STAND, VoiceManager.RULE_GLOBAL)
 	VoiceManager.set_voice_rule(GROUP_LAST_STAND, &"dead", VoiceManager.RULE_GLOBAL)
+	for listener_group in [&"alive", &"dead", GROUP_LAST_STAND, GROUP_LAST_WORDS]:
+		VoiceManager.set_voice_rule(GROUP_BROADCAST, listener_group, VoiceManager.RULE_GLOBAL)
 
 
 func _on_player_revived(peer_id: int) -> void:

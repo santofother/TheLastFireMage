@@ -3,8 +3,8 @@
 set -euo pipefail
 source "$(dirname "$0")/lib.sh"
 TEST_SCENE=res://game/common/tests/features_test.tscn
-TUNE="--tune=match.head_start_time=0.5,match.hunt_time=120,match.results_time=8,firestorm.start_time=4"
-OFF="awards=off,juice=off,champion_crown=off,mage_power_look=off,last_stand=off,hide_muffle=off,chicken_coop=off,last_words=off,storm_compass=off,friend_launch=off,harbor_cannon=off,day_night=off,chicken_hat=off,water_waves=off"
+TUNE="--tune=match.head_start_time=0.5,match.hunt_time=120,match.results_time=25,firestorm.start_time=4"
+OFF="awards=off,juice=off,champion_crown=off,mage_power_look=off,last_stand=off,hide_muffle=off,chicken_coop=off,last_words=off,storm_compass=off,friend_launch=off,harbor_cannon=off,day_night=off,chicken_hat=off,water_waves=off,whisper_shout=off,ember_ears=off,creepy_broadcast=off,dead_seagull=off,late_join=off"
 launch_peer on --host --name=Host --bots=3 "$TUNE" "--setting=modifier=low_gravity"
 wait_peers 160
 launch_peer off --host --name=Host --bots=3 "$TUNE" --features-off "--setting=$OFF"

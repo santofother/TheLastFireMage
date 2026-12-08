@@ -205,6 +205,18 @@ func _sync_names(names: Dictionary) -> void:
 		_register_wait = 0.0 # host accepted us
 
 
+## Server: tells `id` why it can't stay (`reason` is shown to them) and disconnects it a moment later.
+## Used by the build check and by game rules (S21: no joining mid-round when the host turned that off).
+func refuse(id: int, reason: String) -> void:
+	if not multiplayer.is_server():
+		return
+	_rejected.rpc_id(id, reason)
+	# WHY: give the reliable message time to arrive before cutting the connection.
+	get_tree().create_timer(1.0).timeout.connect(func() -> void:
+		if multiplayer.multiplayer_peer and id in multiplayer.get_peers():
+			multiplayer.multiplayer_peer.disconnect_peer(id))
+
+
 # NET: server -> one client whose build doesn't match.
 @rpc("authority", "call_remote", "reliable")
 func _rejected(reason: String) -> void:

@@ -49,6 +49,9 @@ func _enter_tree() -> void:
 ## S21: I30 storm compass and I17 juice (local overlays under the round HUD).
 var compass: StormCompass
 var juice: Juice
+## S21: I04 whisper/shout indicator + Mage shout rings + I25 broadcast banner; I07 seagull poop splat.
+var voice_reach: VoiceReach
+var splat_fx: Splat
 var _last_stand_seen := 0
 
 
@@ -60,6 +63,12 @@ func _ready() -> void:
 	juice = Juice.new()
 	juice.name = "Juice"
 	_root.add_child(juice)
+	voice_reach = VoiceReach.new()
+	voice_reach.name = "VoiceReach"
+	_root.add_child(voice_reach)
+	splat_fx = Splat.new()
+	splat_fx.name = "Splat"
+	_root.add_child(splat_fx)
 	GameEvents.phase_changed.connect(_on_phase)
 	GameEvents.role_assigned.connect(_on_role)
 	GameEvents.local_player_ready.connect(_on_local)
@@ -436,6 +445,12 @@ func _refresh() -> void:
 	for ability in [&"knife", &"ignite", &"fire_wave", &"locate"]:
 		var left := float(abilities.call("cooldown_left", ability)) if abilities else 0.0
 		cooldowns.append("[%s] %s · %s" % [_key_names(binds[ability]), String(ability).replace("_", " ").capitalize(), "READY" if left <= 0 else "%.1fs" % left])
+	# S21: Mage extras (keys 1-5) the host left on.
+	if abilities and abilities.has_method(&"extra_state"):
+		for extra: StringName in MageAbilities.EXTRAS:
+			var state := String(abilities.call(&"extra_state", extra))
+			if state != "OFF":
+				cooldowns.append("[%d] %s · %s" % [int(MageAbilities.EXTRAS[extra][0]), String(extra).capitalize(), state])
 	_labels.Cooldowns.text = "   ".join(cooldowns)
 	_labels.Warning.text = _storm_text()
 	var feed := PackedStringArray()
@@ -483,6 +498,11 @@ func _role_banner() -> String:
 	if _banner_left <= 0 or _role != Enums.Role.VILLAGER:
 		return ""
 	return "YOU ARE A VILLAGER · HIDE BEFORE THE MAGE WAKES" + modifier_line("\n")
+
+
+## I07 (S21): seagull poop on this peer's screen for `seconds`.
+func splat(seconds: float) -> void:
+	splat_fx.splat(seconds)
 
 
 ## I09 (S21): "<sep>MODIFIER: NAME · blurb" for this round's modifier, or "" when there is none.

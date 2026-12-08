@@ -185,6 +185,9 @@ push_to_talk (V), scoreboard (Tab), debug (F3), menu (Esc), flop (X: go ragdoll 
 the emote wheel), emote_camera (Z: flip to a front view of yourself and back). Villagers'
 ability_2 (F) is the funky slap; the mage keeps F for fire wave. `core/` still reads raw keys (V, F3, F4) to stay
 game-agnostic; S12 may switch voice to the `push_to_talk` action with a key fallback.
+S21: `mage_extra_1`..`5` (keys 1-5 → `PlayerInput.extra_pressed`), `voice_whisper` (hold Alt), `voice_shout` (hold T),
+`spectate_switch` (H: seagull ↔ overhead while dead). A villager carrying a chicken uses ability_1 for the hat (I22);
+carrying a villager, jump launches them (I16). The seagull reads its keys directly (it is not a Player).
 
 ## Match
 `MatchManager` (`game/match/`): `phase`, `time_left` (synced), `mage_id` (lobby pick / first mage), `mage_count`,
@@ -244,6 +247,11 @@ peer carries, used when a held player wriggles free.
 server validates range/angle/cooldown/line of sight and calls `Health.apply_damage`. Chickens are valid
 targets (find with `Health.find_on`). `power_multiplier` (default 1.0) is updated on all peers from
 `power_changed`. HUD reads `cooldown_left(&"knife"|&"ignite"|&"fire_wave")`, `is_ignited()`.
+S21 Mage extras (keys 1-5): `MageAbilities.EXTRAS` (id → [key, min tier as the HUD counts, setting]), `BUILT_EXTRAS`,
+`extra_state(id)` (HUD: OFF · SOON · TIER n · USED · Ns · READY), `static extra_for_key(n)`. Requests reuse
+`_rpc_request`; the server checks setting, tier, cooldown and charges. I05 `ember_ears` (`ears_left`; the human owner's
+`VoiceManager.set_listener_range_mult(ember_ears_mult)`), I25 `creepy_broadcast` (one charge per round, `broadcast_left`;
+the human owner's voice group `SpectatorManager.GROUP_BROADCAST`, heard everywhere; HUD banner via `VoiceReach`).
 
 ## Power
 `PowerManager`: server counts kills from `chicken_killed` / `player_died` (killer = any mage) into one shared
@@ -269,11 +277,21 @@ returns) and `Player.set_speed_modifier`.
 `SpectatorManager` (local per peer): on the local player's death (or role SPECTATOR) switch to its own
 top-down camera with a vision radius; `exit_spectator()` gives the view back. Doesn't touch the body
 (Player does). Voice routing via S12's `set_voice_group` when available.
+S21 I07: `view_mode` &"seagull" | &"overhead" (settings `dead_seagull` / `dead_overhead`, group `dead_view`: at least
+one on; seagull first; H switches; `set_view_mode(mode)`). `Seagull` (`game/spectator/seagull.tscn`, group `seagulls`,
+CharacterBody3D layer 0 / mask 1) is spawned by the server through `Spectator/GullSpawner` into `Spectator/Seagulls`
+(name `Gull<peer>`, authority = owner, Sync 20 Hz), seen by everyone; `seagull_of(peer)`, server
+`server_set_seagull(id, on)`, any peer `request_seagull(on)`. Gull actions are RPCs to the server: squawk, grab/drop a
+chicken or steal one from a villager (`Chicken.gull_id`), poop on a Mage below (`request_stun` + `Hud.splat()` on the
+Mage's peer, cooldown `SpectatorTuning.poop_cooldown`, setting `seagull_poop_cooldown`). Gulls go at ROLE_REVEAL/LOBBY.
 
 ## Scoring
 `ScoringManager`: server tallies from `player_died`, `round_ended`, `phase_changed`; fires `score_changed`;
 party mode calls `MatchManager.start_round(next_mage)` after RESULTS and fires `party_ended`. S17: `round_index` /
 `round_total` are synced to every peer, `is_last_round()`, server `end_party()` (host END GAME).
+S21 I29: a player who rejoins with the same display name gets their total and mage turn back (`_rpc_move_total`).
+MatchManager refuses joins during a round when the host turned `late_join` off (`NetworkManager.refuse(id, reason)`,
+new core API that the build check also follows). `Players.is_bot_id` now means BOT_ID_BASE..+BOT_ID_SPAN (1000).
 S21: server `award_points(peer_id, points, why)` (bonus points, e.g. the coop); I11 `last_awards` (every peer, sent with
 `_rpc_awards` 1 s after `round_ended`; clients report their own loudest mic peak with `_rpc_scream`); I27 `crown`
 (`ChampionCrown`, local on every peer: the strict party leader wears a crown from HEAD_START to LOBBY).
@@ -292,7 +310,10 @@ mouse while shown and re-captures it after. The Esc menu also has END GAME for t
 ## Voice
 `core/voice_manager.gd` + `core/voice/` (S12) stay game-agnostic. Capture is 16 kHz mono, sent as IMA ADPCM
 (~65 kbit/s; raw PCM fallback via `--voice-raw`), RPC `_voice_packet(seq, data, codec, red, group)`, UNRELIABLE
-(not ordered), channel 2. `red` = 8 kHz ADPCM copy of chunk seq-1 (FEC, ~100 kbit/s total; `--voice-no-fec` turns it off).
+(not ordered), channel 2. S21: a sixth arg `reach` (0 normal, 1 whisper, 2 shout; `REACH_SCALE` 1.0 / 0.2 / 1.6 on
+the falloff distances) from `local_reach` (set every frame by the HUD's `VoiceReach`, setting `whisper_shout`; CLI
+`--voice-reach=N` forces it); `listener_range_mult` (`set_listener_range_mult`, local) scales every proximity
+distance this peer hears; `speaker_reach(peer)`, `is_speaking(peer)`. `red` = 8 kHz ADPCM copy of chunk seq-1 (FEC, ~100 kbit/s total; `--voice-no-fec` turns it off).
 Receivers reorder by `seq`, rebuild single losses from `red`, conceal the rest, and size an adaptive jitter buffer
 (60..250 ms) from measured arrival jitter. Loudness tuning (MIC_GAIN 12, full through 10.8 m, silent at 50 m,
 `max_distance = 0`) is a contract.
@@ -303,7 +324,7 @@ used by `HideMuffle` for I06; the mage preset is unused since the user removed t
 data-driven `voice_rules` table (`set_voice_rule`). The game calls them; `core/` knows nothing about mages or death.
 S21 game groups (registered by `SpectatorManager.register_voice_rules()` on every peer; each peer sets its OWN group and
 it travels in its packets): `last_words` (I26, 3 s after dying: heard by everyone at any distance), `last_stand` (I13:
-the last villager, heard by `dead` at any distance).
+the last villager, heard by `dead` at any distance), `mage_broadcast` (I25: heard by everyone at any distance).
 
 ## Bots
 `--bot` (client) or `--bots=N` (host) handled by `BotManager`. A `BotBrain` implements
@@ -349,10 +370,6 @@ always hands it back with `player.camera.make_current()`: Z toggles it any time;
 ## Approved for S21 (head-engineer decisions, S17, 2026-12-07)
 S21 (`docs/sessions/S21-backlog-build.md`) builds these without asking again. Move each line into its system's
 section above when it lands. Idea ids (I01…) are from `docs/design/ideas-backlog.md`.
-- **InputMap additions:** `mage_extra_1`…`mage_extra_5` (keys 1–5), `voice_whisper` (hold Alt), `voice_shout`
-  (hold T), `spectate_switch` (H, while dead: seagull ↔ overhead). Chicken hat (I22) reuses `ability_1` (Q/RMB)
-  for a villager carrying a chicken; launch-a-friend (I16) reuses `jump` while carrying a villager. Update
-  `contract_test.gd` and `docs/KEYBINDS.md`.
 - **Mage extras key layout:** 1 Ember Ears (I05) · 2 Disguise (I23) · 3 Fire-trap rune (I14, tier 2+) · 4 Flare
   (I15, tier 3+) · 5 Creepy broadcast (I25, one charge per round). Ember mark (I24) is passive from tier 3. All
   live in `MageAbilities` with server-checked cooldowns and tiers; the HUD lists them like the first four.

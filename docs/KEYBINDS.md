@@ -18,6 +18,10 @@ Bindings from `the-last-fire-mage/project.godot`. Movement features below requir
 | Launch a friend (S21) | Space while carrying a villager |
 | Chicken hat (S21) | Right mouse button or Q while carrying a chicken (again to take it off) |
 | Harbour cannon (S21) | E on the cannon to climb in; a second villager presses E to fire it where they face |
+| Whisper / shout (S21) | Hold Alt to whisper (short range), hold T to shout (long range) while talking |
+| Mage extras (S21) | 1 Ember Ears · 2 Disguise · 3 Fire rune · 4 Flare · 5 Creepy broadcast (the HUD shows which are ready) |
+| Dead: switch view (S21) | H switches between seagull and overhead (if the host allows both) |
+| Seagull (S21) | WASD fly · mouse look · Space up · Ctrl/C down · Shift fast · LMB squawk · E grab/drop a chicken · RMB poop on the Mage |
 | Push to talk | V |
 | Scoreboard | Tab |
 | Debug overlay | F3 |

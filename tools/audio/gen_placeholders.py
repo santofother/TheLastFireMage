@@ -391,6 +391,15 @@ def recipes():
                                      gain(burst(0.25, r, 4000.0, 0.001, 4.0), 0.6)),
         "water_splash": lambda r: mix(gain(sweep_noise(0.7, r, 3500.0, 600.0, 0.005, 2.0), 0.9),
                                       gain(lowpass(burst(0.35, r, 500.0, 0.003, 2.5), 300.0), 1.2)),
+        # S21 phase 3
+        "seagull_squawk": lambda r: [math.sin(TAU * (900 + 500 * math.sin(TAU * 7 * i / SR)) * i / SR)
+                                     * env_ad(i, n(0.45), 0.01, 1.4) * 0.6 for i in range(n(0.45))],
+        "seagull_poop": lambda r: mix(gain(lowpass(burst(0.25, r, 1200.0, 0.002, 2.0), 600.0), 1.5),
+                                      gain(burst(0.08, r, 3000.0), 0.4)),
+        "ember_ears": lambda r: mix(gain(sweep_noise(1.0, r, 300.0, 2400.0, 0.3, 1.2), 0.6),
+                                    gain(tone(110.0, 1.0, "sine", vib=0.5), 0.3)),
+        "mage_broadcast": lambda r: mix(gain(tone(73.4, 2.0, "saw", vib=0.4, vib_rate=2.0), 0.3),
+                                        gain(chime([146.8, 207.7], 2.0, 1.2), 0.5)),
     }
 
 

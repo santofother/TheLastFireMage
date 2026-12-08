@@ -276,8 +276,32 @@ func _on_registered(id: int, player_name: String) -> void:
 	_names[id] = player_name
 	if not Net.is_server(self) or id == 1:
 		return
+	_restore_returning(id, player_name)
 	_rpc_snapshot.rpc_id(id, totals, _names, party_active)
 	_rpc_progress.rpc_id(id, round_index, round_total)
+
+
+## I29 (S21), server: a player who left and joins again with the same name gets their points (and mage turn) back.
+func _restore_returning(id: int, player_name: String) -> void:
+	for old in totals.keys():
+		if old != id and String(_names.get(old, "")) == player_name and Players.get_player(old) == null \
+				and not multiplayer.get_peers().has(old):
+			print("[Score] %s came back: %d -> %d keeps %d points" % [player_name, old, id, int(totals[old])])
+			Net.broadcast(self, &"_rpc_move_total", [old, id])
+			var i := mage_order.find(old)
+			if i >= 0:
+				mage_order[i] = id
+			return
+
+
+@rpc("authority", "call_local", "reliable")
+func _rpc_move_total(old: int, id: int) -> void:
+	var total := int(totals.get(old, 0))
+	totals.erase(old)
+	totals[id] = total
+	_names[id] = _names.get(old, _names.get(id, ""))
+	_names.erase(old)
+	GameEvents.score_changed.emit(id, total)
 
 
 func _on_session_ended(_message: String) -> void:

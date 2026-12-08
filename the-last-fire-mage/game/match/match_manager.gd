@@ -456,6 +456,12 @@ func _on_peer_left(id: int) -> void:
 
 
 func _on_registered(id: int, _name: String) -> void:
+	# I29 (S21): the host can refuse joins while a round runs.
+	if Net.is_server(self) and id != 1 and phase != Enums.Phase.LOBBY and not GameSettings.enabled(&"late_join") \
+			and not Players.is_bot_id(id):
+		print("[Match] refused late join ", id)
+		NetworkManager.refuse(id, "A round is running and the host turned off joining mid-round. Try again in the lobby.")
+		return
 	if id != 1 and not _snapshots.has(id):
 		_snapshots.append(id)
 

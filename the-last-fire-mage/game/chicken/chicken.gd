@@ -12,7 +12,8 @@ extends CharacterBody3D
 ## Death: Health.died -> GameEvents.chicken_killed(killer_id, pos) on all peers; server frees the node
 ## shortly after (so the death RPC reaches clients before the spawner despawns it).
 ## Public API: `carrier_id`, `is_hidden`, `state`, `tuning`, `health`, signal `clucked(scared)`.
-## S21: `on_head` (I22 chicken hat, synced), `disguising` (local), `server_set_hat(on)`.
+## S21: `on_head` (I22 chicken hat, synced), `disguising` (local), `server_set_hat(on)`; I07 `gull_id` (synced),
+## `server_gull_grab(peer)`, `server_gull_drop(pos)`.
 
 enum State { IDLE, WANDER, FLEE, AIR, CARRIED, HIDDEN }
 
@@ -27,6 +28,8 @@ const KILL_Y := -20.0
 ## carrier's `carry_socket`.
 var carrier_id := 0
 ## True while inside a hide spot. Synced.
+## I07 (S21): peer id of the seagull holding this chicken (0 = none). Synced ($Sync).
+var gull_id := 0
 ## I22 (S21): the carrier wears this chicken as a hat. Synced ($Sync). Server sets it via `server_set_hat()`.
 var on_head := false
 ## Local: the Mage's own client draws the hat-wearer as a chicken (far away and slow). See `_update_disguise`.
@@ -82,6 +85,9 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	_update_cluck(delta)
 	_update_look(delta)
+	if gull_id != 0:
+		_follow_gull()
+		return
 	if carrier_id != 0:
 		_follow_carrier()
 		return
@@ -311,6 +317,39 @@ func _end_disguise() -> void:
 			visual.visible = true
 
 
+func _follow_gull() -> void:
+	var sm := GameEvents.system(&"spectator") as SpectatorManager
+	var gull: Node3D = sm.seagull_of(gull_id) if sm else null
+	if gull == null:
+		if Net.is_server(self):
+			server_gull_drop(global_position)
+		return
+	global_position = gull.global_position + Vector3.DOWN * 0.45
+	velocity = Vector3.ZERO
+
+
+## NET: server only. A seagull (I07) picks this chicken up.
+func server_gull_grab(peer: int) -> void:
+	gull_id = peer
+	carrier_id = 0
+	on_head = false
+	is_hidden = false
+	state = State.CARRIED
+	velocity = Vector3.ZERO
+	_set_collision(false)
+	print("[Chicken] %s grabbed by seagull %d" % [name, peer])
+
+
+## NET: server only. The seagull lets go at `pos`; the chicken falls.
+func server_gull_drop(pos: Vector3) -> void:
+	gull_id = 0
+	global_position = pos
+	velocity = Vector3.ZERO
+	state = State.AIR
+	_set_collision(true)
+	print("[Chicken] %s dropped by a seagull" % name)
+
+
 ## NET: server only. Hat on/off for the chicken `carrier_id` holds (I22). Plain drop/throw/hide take it off.
 func server_set_hat(on: bool) -> void:
 	if carrier_id == 0:
@@ -419,7 +458,7 @@ func _rpc_bonk(pos: Vector3) -> void:
 
 ## Carryable: can a player pick this up right now?
 func can_be_carried() -> bool:
-	return health.is_alive and carrier_id == 0
+	return health.is_alive and carrier_id == 0 and gull_id == 0
 
 
 ## Carryable: carrier speed multiplier while carrying this.

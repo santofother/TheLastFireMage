@@ -25,3 +25,13 @@ extends Tuning
 @export var locator_cooldown := 10.0
 ## TUNE: Seconds the Locate markers stay on screen.
 @export var locator_show_time := 2.5
+
+@export_group("Mage extras (S21, keys 1-5)")
+## TUNE: I05 Ember Ears: seconds between uses.
+@export var ember_ears_cooldown := 40.0
+## TUNE: I05 Ember Ears: seconds it lasts.
+@export var ember_ears_time := 6.0
+## TUNE: I05 Ember Ears: multiplier on every distance the Mage hears voices from.
+@export var ember_ears_mult := 2.5
+## TUNE: I25 creepy broadcast: seconds the Mage's voice reaches everyone (one charge per round).
+@export var broadcast_time := 10.0

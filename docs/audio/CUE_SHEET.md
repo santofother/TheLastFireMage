@@ -74,3 +74,7 @@ the file is dropped in). Status: `placeholder`, `library`, `needs AI`, `final`.
 | `chicken_bonk` | I03: a thrown chicken hits the Mage | in range (3D, 25 m) | SFX | no | placeholder (synth) | placeholder |
 | `cannon_boom` | I20: the harbour cannon fires | in range (3D, 60 m) | SFX | no | placeholder (synth) | placeholder |
 | `water_splash` | I19: a player drops into the sea | in range (3D, 25 m) | SFX | no | placeholder (synth) | placeholder |
+| `seagull_squawk` | I07: a seagull spectator squawks (LMB) | in range (3D, 40 m) | SFX | no | placeholder (synth) | placeholder |
+| `seagull_poop` | I07: a seagull's poop hits the Mage | in range (3D, 20 m) | SFX | no | placeholder (synth) | placeholder |
+| `ember_ears` | I05: the Mage uses Ember Ears | local (2D) | SFX | no | placeholder (synth) | placeholder |
+| `mage_broadcast` | I25: the Mage's creepy broadcast starts | everyone (2D) | SFX | no | placeholder (synth) | placeholder |
