@@ -1,8 +1,9 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=9 format=3]
 
 [ext_resource type="PackedScene" path="res://game/map/town_geometry.scn" id="1_geometry"]
 [ext_resource type="PackedScene" path="res://game/chicken/chicken_coop.tscn" id="2_coop"]
 [ext_resource type="PackedScene" path="res://game/funky/harbor_cannon.tscn" id="3_cannon"]
+[ext_resource type="Script" path="res://game/world/parkour_routes.gd" id="4_parkour"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_seafloor"]
 size = Vector3(320, 0.7, 340)
@@ -46,6 +47,9 @@ shape = SubResource("BoxShape3D_edge_z")
 [node name="South" type="CollisionShape3D" parent="EdgeWalls"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 20, 98.5)
 shape = SubResource("BoxShape3D_edge_z")
+
+[node name="ParkourRoutes" type="Node3D" parent="."]
+script = ExtResource("4_parkour")
 
 [node name="Moorings" type="Node3D" parent="."]
 

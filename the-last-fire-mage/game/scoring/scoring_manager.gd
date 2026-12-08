@@ -185,6 +185,8 @@ func _on_player_died(id: int, killer: int, _cause: StringName) -> void:
 		return
 	if match_system.get_role(id) != Enums.Role.VILLAGER:
 		return
+	if ChickenRebirth.is_chicken(Players.get_player(id)): # FIX(S21, Claude): I08 keeps the first death time
+		return
 	_dead_at[id] = _survived()
 	_awards.on_villager_death(id, killer != 0 and match_system.get_role(killer) == Enums.Role.MAGE)
 	if killer != 0 and match_system.get_role(killer) == Enums.Role.MAGE:

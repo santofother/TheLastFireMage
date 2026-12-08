@@ -83,3 +83,7 @@ the file is dropped in). Status: `placeholder`, `library`, `needs AI`, `final`.
 | `flare_pop` | I15: the Mage's flare bursts | in range (3D, 50 m) | SFX | no | placeholder (synth) | placeholder |
 | `boat_part` | I01: a villager delivers a boat part at a mooring | in range (3D, 30 m) | SFX | no | placeholder (synth) | placeholder |
 | `boat_horn` | I01: the escape boat moors, and again when it sails | everyone (2D) | SFX | no | placeholder (synth) | placeholder |
+| `tide_rush` | I10: high tide starts | everyone (2D) | SFX | no | placeholder (synth) | placeholder |
+| `fog_horn` | I10: a fog bank rolls in | everyone (2D) | SFX | no | placeholder (synth) | placeholder |
+| `firework_pop` | I10: festival fireworks over every villager | everyone (2D) | SFX | no | placeholder (synth) | placeholder |
+| `fish_slap` | I28: a fish slap lands in the lobby ring | in range (3D, 20 m) | SFX | no | placeholder (synth) | placeholder |

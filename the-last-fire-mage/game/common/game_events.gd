@@ -66,6 +66,10 @@ signal firestorm_warning(next_stage: int, seconds_until: float)
 
 # ------------------------------------------------------------------ scoring (owner: S16)
 
+## S21 I10: a world event started (`high_tide`, `fog_bank`, `festival_firework`) for `seconds`. Owner: EventManager.
+## Fires on: all peers.
+signal world_event(id: StringName, seconds: float)
+
 ## A player's party total changed. Fires on: all peers.
 signal score_changed(peer_id: int, total: int)
 ## Party finished. `standings` = Array of {id: int, name: String, total: int}, best first. Fires on: all peers.

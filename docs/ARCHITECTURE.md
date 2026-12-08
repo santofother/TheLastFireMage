@@ -27,6 +27,7 @@ Paths are relative to `the-last-fire-mage/`.
 | `game/modifiers/` | S21 | `Systems/Modifiers` (right after Match) | `&"modifiers"` |
 | `game/world/` | S21 | `Systems/World` | `&"world"` |
 | `game/objectives/` | S21 | `Systems/Objectives` (after Firestorm) | `&"objectives"` |
+| `game/events/` | S21 | `Systems/Events` (after Objectives) | `&"events"` |
 
 Rules: **nobody but the head engineer edits `main.tscn`, `main.gd`, `project.godot` or `game/common/`.**
 A system changes itself by editing its own root scene (add children, synchronizers, sub-scenes there).
@@ -88,6 +89,7 @@ fixed. Each signal's doc comment says the owner and the peers it fires on:
 | `power_changed(mage_id, power, tier, multiplier)` | S13 | all |
 | `firestorm_stage(stage, center, radius, required_power, time_to_next)`, `firestorm_warning(next_stage, seconds_until)` | S14 | all |
 | `score_changed(peer_id, total)`, `party_ended(standings)` | S16 | all |
+| `world_event(id, seconds)` (`high_tide`, `fog_bank`, `festival_firework`) | S21 (EventManager) | all |
 
 `source_id`/`killer_id` 0 = environment. Causes: `&"knife"`, `&"ignite"`, `&"fire_wave"`, `&"firestorm"`,
 `&"fall"`, `&"item"`, `&"test"`. Enums (`game/common/enums.gd`): `Enums.Role {NONE, VILLAGER, MAGE,
@@ -127,7 +129,10 @@ resolves it at ROLE_REVEAL and broadcasts `_rpc_modifier(id)` (late joiners get 
 modifier's tuning through the overlay and clears it at LOBBY. API: `active`, `current() -> RoundModifier`,
 `static find(id)`, `static ids()`, signal `modifier_changed(id)`. `RoundModifier` = id, label, blurb, tuning dict.
 Set: chicken_chaos (×5 chickens), fog_night (WorldManager), low_gravity, tiny_mage (smaller, quicker Mage; looks scaled
-here), last_villager_wings (the last-stand villager gets low gravity + higher jump). It connects `phase_changed` in
+here), last_villager_wings (the last-stand villager gets low gravity + higher jump), chicken_rebirth (I08, child
+`ChickenRebirth`: a villager who dies in HUNT hatches 3 s later as a quick, fragile, player-controlled chicken, once per
+round; static `is_chicken(player)` (meta `&"reborn_chicken"`); not a living villager, can't carry (InteractManager),
+a Mage kill on it gives chicken power (PowerManager) and is final, Scoring keeps the first death time). It connects `phase_changed` in
 `_enter_tree` so its ROLE_REVEAL handler runs before chickens spawn. HUD: `modifier_line()` in the role banner / blind
 screen. `PlayerTuning.gravity_scale` (1.0) multiplies gravity in `Player`.
 
@@ -137,6 +142,23 @@ screen. `PlayerTuning.gravity_scale` (1.0) multiplies gravity in `Player`.
 shader + shore foam on the map's `Sea` (`water_waves`, subdivisions per graphics preset), bobbing boat meshes,
 `water_splash` cue, low-poly scenery outside the playable area (not built headless). API: `hour`, `night_amount()`,
 `waves_on()`, `scenery_count()`. `day_night` and the `fog_night` modifier share the `sky` group.
+Parkour v2: `ParkourRoutes` (node in `town.tscn`, group `parkour_routes`, setting `parkour_routes`, World tab) builds
+rooftop planks and step-ups (awning with a grab valance, or crate stairs) from probed, bot-tested positions (`PLANKS`,
+`STEPS`; today 1 plank + 1 crate stair: candidates must keep 1.2 m clear of every route map_test walks, and the map's
+~20 designed roof routes leave few gaps); off = hidden with collision layer 0. The same setting turns on the ledge catch in
+`Player` (falling with movement held grabs a ledge 0.35–1 m above the feet, once per airtime; `PlayerTuning`
+`ledge_catch_fall_speed`, `ledge_catch_min_rise`). No climbing: every route is jumps and normal mantles.
+
+## Events (S21, I10)
+`EventManager` (`Systems/Events`, log `[Events]`, tuning `EventTuning` / `tuning_events.tres` section `events`).
+Setting `world_event` (random · off · high_tide · fog_bank · festival_firework). The server picks one event per round
+at HUNT and starts it when the clock reads `event_time_left` (3:00, or earlier in short rounds) after a
+`warning_time` (10 s) warning (`_rpc_warn`, HUD feed). `_rpc_now(id, seconds)` runs it on every peer and emits
+`GameEvents.world_event`: `high_tide` raises the sea by `tide_height` for `tide_time` and the server slows anyone below
+the water line (speed modifier `&"tide"`, `tide_slow`); `fog_bank` thickens the WorldEnvironment fog for `fog_time`;
+`festival_firework` pops `FlareGlow` sparks on every living villager for `firework_time`. API: `active`, `left`,
+`planned`, `warning`, `tide_level()`, server `server_start(id)`. Everything is restored when the event ends or at
+LOBBY/ROLE_REVEAL. Cues `tide_rush`, `fog_horn`, `firework_pop`.
 
 ## Main
 `game/main.tscn`: WorldEnvironment (group `world_environment`) + Sun (group `sun`), `Map` (map scene
@@ -389,6 +411,11 @@ server answers with `_rpc_open` to that peer. Host start: `request_start()` (sta
 runs a 3 s synced countdown, then `MatchManager.host_start()`. Panels: `open_panel(kind)`, `any_panel_open()`,
 `close_panels()`; the old match lobby UI shows only while the host panel is open. Leaving the lobby phase
 hides and disables the stalls; returning to it resets props and teleports everyone back to the pier.
+I28 `LobbyGames` (S21, `Systems/Lobby/Games`, setting `lobby_games`, Match tab), LOBBY phase only: the server keeps
+each player's highest trampoline bounce and fish-slap ring-outs for the whole session (`heights`, `ring_outs`, by
+display name) on a board by the trampoline (`_rpc_board`, late joiners too). The rope ring sits on the quay east of
+the wardrobe stall (`RING_CENTER`); attack in the ring = `server_slap(player)`: the nearest player in front flops
+away; leaving the ring within 3 s of a slap is a ring-out. Cues `fish_slap`, `water_splash`.
 
 ## Emotes
 `Emotes` (`Player/Abilities/Emotes`, from `RoleScenes` for NONE/VILLAGER/MAGE, log `[Emote]`). Hold B: `EmoteWheel`
@@ -400,13 +427,6 @@ interact, drop, flop, mantle or losing control; moving only fades a full-body em
 `EmoteCamera` (local human only) borrows the view with `make_current()` only while the player camera has it and
 always hands it back with `player.camera.make_current()`: Z toggles it any time; the Esc-menu setting
 `EmoteCamera.auto_on_emote` (saved as `emotes/auto_front_camera`, default off) also swings it in for standing emotes.
-
-## Approved for S21 (head-engineer decisions, S17, 2026-12-07)
-S21 (`docs/sessions/S21-backlog-build.md`) builds these without asking again. Move each line into its system's
-section above when it lands. Idea ids (I01…) are from `docs/design/ideas-backlog.md`.
-- **New systems:** `game/events/` (`EventManager`, `&"events"`, new signal
-  `GameEvents.world_event(id: StringName, seconds: float)`). (Objectives and Modifiers have landed; the coop and the
-  cannon stayed with Chicken and Funky.)
 
 ## Tests
 `tools/run_tests.sh` runs every `tools/tests/*.sh`. Existing: `net_test.sh` (3 peers, positions + voice),

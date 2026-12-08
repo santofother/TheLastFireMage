@@ -89,6 +89,11 @@ func _on_death(victim: int, killer: int, cause: StringName) -> void:
 	if (mage_kill or environment) and _phase in [Enums.Phase.HUNT, Enums.Phase.RESULTS]:
 		var match_system := GameEvents.system(&"match")
 		if match_system and match_system.get_role(victim) == Enums.Role.VILLAGER:
+			# FIX(S21, Claude): I08 a reborn chicken counts as a chicken (Mage kills only), not a second villager.
+			if ChickenRebirth.is_chicken(Players.get_player(victim)):
+				if mage_kill:
+					add_power(tuning.per_chicken, &"chicken")
+				return
 			add_power(tuning.per_villager, &"villager")
 
 func _publish() -> void:

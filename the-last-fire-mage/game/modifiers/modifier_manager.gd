@@ -8,7 +8,7 @@ extends Node
 ## `static ids()`, signal `modifier_changed(id)` (every peer).
 ## Non-tuning effects: `tiny_mage` scales the Mage's look (here), `fog_night` is drawn by WorldManager,
 ## `last_villager_wings` gives the last-stand villager low gravity + a higher jump (here, from MatchManager.last_stand_id),
-## `chicken_rebirth` (I08) is handled by the chicken/player code when it lands.
+## `chicken_rebirth` (I08): the `ChickenRebirth` child (fallen villagers hatch again as chickens).
 ## NET: server decides; RPC on this fixed node. Late joiners get the id in `player_registered`.
 
 ## Fires on every peer when the round's modifier is set or cleared.
@@ -24,6 +24,7 @@ static var ALL: Array[RoundModifier] = [
 	RoundModifier.make(&"tiny_mage", "Tiny Mage", "The Mage is small and quick.",
 		{"mage.height": TINY_SCALE, "mage.crouch_height": TINY_SCALE, "mage.radius": 0.8, "mage.walk_speed": 1.15, "mage.sprint_speed": 1.15}),
 	RoundModifier.make(&"last_villager_wings", "Last Villager Gets Wings", "The last villager floats and jumps high."),
+	RoundModifier.make(&"chicken_rebirth", "Chicken Rebirth", "Fallen villagers hatch again as chickens."),
 ]
 const WINGS_TUNING := {"villager.gravity_scale": 0.35, "villager.jump_velocity": 1.35}
 
@@ -39,6 +40,9 @@ func _enter_tree() -> void:
 
 
 func _ready() -> void:
+	var rebirth := ChickenRebirth.new()
+	rebirth.name = "ChickenRebirth"
+	add_child(rebirth)
 	NetworkManager.player_registered.connect(func(id: int, _n: String) -> void:
 		if Net.is_server(self) and id != 1 and active != &"":
 			_rpc_modifier.rpc_id(id, String(active)))

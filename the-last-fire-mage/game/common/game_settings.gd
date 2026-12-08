@@ -65,7 +65,7 @@ const DEFS: Array[Dictionary] = [
 		"help": "I30: outside the next ring, an arrow points to safety with the time until the fire reaches you."},
 	# Phase 2 features (S21)
 	{"id": "modifier", "label": "Round modifier", "tab": "Modifiers", "kind": "choice", "options": ["none", "random",
-		"chicken_chaos", "fog_night", "low_gravity", "tiny_mage", "last_villager_wings"], "group": "sky",
+		"chicken_chaos", "fog_night", "low_gravity", "tiny_mage", "last_villager_wings", "chicken_rebirth"], "group": "sky",
 		"group_options": ["fog_night"], "help": "I09: one twist per round, named in the round-start banner."},
 	{"id": "friend_launch", "label": "Launch a friend", "tab": "Villagers", "kind": "toggle",
 		"help": "I16: carrying a villager, press jump to throw them high (they flop and land safe)."},
@@ -115,6 +115,14 @@ const DEFS: Array[Dictionary] = [
 		"help": "I02: fill a bucket at the sea or a mooring, throw it at the storm edge: the fire waits 5 s (max 15 s per ring)."},
 	{"id": "bucket_delay", "label": "Seconds per bucket", "tab": "Firestorm", "kind": "mult",
 		"targets": [["ObjectiveTuning", "bucket_delay"]]},
+	# Phase 6 features (S21)
+	{"id": "world_event", "label": "World event at 3:00", "tab": "World", "kind": "choice",
+		"options": ["random", "off", "high_tide", "fog_bank", "festival_firework"],
+		"help": "I10: one per round with a 10 s warning: the tide floods the low streets, a fog bank, or fireworks that show every villager."},
+	{"id": "lobby_games", "label": "Lobby games", "tab": "Match", "kind": "toggle",
+		"help": "I28: trampoline height records and a fish-slap ring on the docks while you wait."},
+	{"id": "parkour_routes", "label": "Rooftop planks", "tab": "World", "kind": "toggle",
+		"help": "Parkour v2: a ledge catch when you fall just short of a ledge, plus extra rooftop planks and crate stairs where they don't block the town's own routes."},
 	# Firestorm
 	{"id": "storm_on", "label": "Firestorm runs", "tab": "Firestorm", "kind": "toggle",
 		"help": "Off: no rings, no storm damage, no mage power drain (for testing)."},

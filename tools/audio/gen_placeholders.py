@@ -408,6 +408,12 @@ def recipes():
         "boat_part": lambda r: mix(gain(burst(0.12, r, 900.0, 0.002, 2.5), 0.9), gain(chime([392.0, 587.3], 0.7, 2.0), 0.5)),
         "boat_horn": lambda r: mix(gain(tone(110.0, 2.4, "saw", vib=0.15, vib_rate=3.0), 0.35),
                                    gain(tone(164.8, 2.4, "saw", vib=0.15, vib_rate=3.0), 0.25)),
+        # S21 phase 6
+        "tide_rush": lambda r: gain(sweep_noise(3.0, r, 300.0, 1800.0, 0.8, 1.2), 0.8),
+        "fog_horn": lambda r: mix(gain(tone(82.4, 3.0, "saw", vib=0.08, vib_rate=1.5), 0.4),
+                                  gain(tone(123.5, 3.0, "sine"), 0.3)),
+        "firework_pop": lambda r: mix(gain(burst(0.2, r, 6000.0, 0.001, 4.0), 0.9), gain(crackle(1.4, r, 45.0), 0.6)),
+        "fish_slap": lambda r: gain(burst(0.18, r, 2200.0, 0.001, 5.0), 1.0),
     }
 
 

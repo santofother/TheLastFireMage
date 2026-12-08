@@ -64,7 +64,8 @@ func carried_kind(peer_id: int) -> StringName:
 
 ## May `player` pick something up? Villagers with free hands. NET: every peer.
 func may_carry(player: Node) -> bool:
-	return player.role == Enums.Role.VILLAGER and carried_kind(player.peer_id) == &""
+	# FIX(S21, Claude): I08 reborn chickens have no hands.
+	return player.role == Enums.Role.VILLAGER and carried_kind(player.peer_id) == &"" and not ChickenRebirth.is_chicken(player)
 
 
 ## NET: server only. Validates and performs `player` using `target`.

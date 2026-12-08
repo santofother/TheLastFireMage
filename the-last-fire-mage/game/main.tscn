@@ -19,6 +19,8 @@
 [ext_resource type="Script" path="res://game/modifiers/modifier_manager.gd" id="17_modifiers"]
 [ext_resource type="Script" path="res://game/world/world_manager.gd" id="18_world"]
 [ext_resource type="Script" path="res://game/objectives/objective_manager.gd" id="19_objectives"]
+[ext_resource type="Script" path="res://game/events/event_manager.gd" id="20_events"]
+[ext_resource type="Script" path="res://game/lobby/lobby_games.gd" id="21_lobby_games"]
 
 [sub_resource type="ProceduralSkyMaterial" id="sky_mat"]
 
@@ -65,6 +67,9 @@ script = ExtResource("17_modifiers")
 [node name="Objectives" type="Node3D" parent="Systems"]
 script = ExtResource("19_objectives")
 
+[node name="Events" type="Node3D" parent="Systems"]
+script = ExtResource("20_events")
+
 [node name="Counterplay" parent="Systems" unique_id=110564414 instance=ExtResource("10_counterplay")]
 
 [node name="Scoring" parent="Systems" unique_id=1971909813 instance=ExtResource("11_scoring")]
@@ -77,6 +82,9 @@ script = ExtResource("15_funky")
 
 [node name="Lobby" type="Node3D" parent="Systems"]
 script = ExtResource("16_lobby")
+
+[node name="Games" type="Node3D" parent="Systems/Lobby"]
+script = ExtResource("21_lobby_games")
 
 [node name="World" type="Node3D" parent="Systems"]
 script = ExtResource("18_world")

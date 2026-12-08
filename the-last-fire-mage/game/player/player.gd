@@ -657,6 +657,13 @@ func _physics_step(delta: float) -> void:
 	if _mantle_armed and can_control() and not is_crouching and not grounded and _try_mantle(wish):
 		is_sprinting = false
 		return
+	# S21 parkour v2 (setting `parkour_routes`): falling short of a ledge with movement held grabs it. Same probe and
+	# one-pull-per-airtime rule as the Space mantle, so it never scales a wall.
+	if not _mantled_in_air and not grounded and velocity.y < tuning.ledge_catch_fall_speed and can_control() \
+			and not is_crouching and not input.move.is_zero_approx() and GameSettings.enabled(&"parkour_routes") \
+			and _try_space_mantle(tuning.ledge_catch_min_rise):
+		is_sprinting = false
+		return
 	if grounded and can_control():
 		_try_step_up(delta)
 	else:
@@ -726,7 +733,8 @@ func _apply_fall_damage(fall_height: float, sprinted: bool, jumped: bool, ledge_
 
 
 # FIX(S02, Codex): the shipped stub ignored Space in the air; probe a ledge on a fresh press.
-func _try_space_mantle() -> bool:
+## `min_rise`: the ledge must be at least this far above the feet (the S21 ledge catch skips tiny lips).
+func _try_space_mantle(min_rise := 0.0) -> bool:
 	var direction := (global_basis * Vector3(input.move.x, 0, input.move.y)).normalized()
 	if direction.is_zero_approx():
 		direction = -global_basis.z
@@ -740,7 +748,7 @@ func _try_space_mantle() -> bool:
 	if top.is_empty() or (top.normal as Vector3).dot(Vector3.UP) < cos(floor_max_angle):
 		return false
 	var target: Vector3 = top.position + Vector3.UP * tuning.mantle_space_clearance
-	if not _capsule_clear(target, tuning.height):
+	if target.y - global_position.y < min_rise or not _capsule_clear(target, tuning.height):
 		return false
 	var lift := Vector3(global_position.x, target.y, global_position.z)
 	# WHY: sweep up and then across so the pull cannot pass through ceilings or walls.

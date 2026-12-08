@@ -216,3 +216,7 @@ extends Tuning
 @export var mantle_space_max_rise := 1.0
 ## TUNE: clearance above and inside the ledge, m.
 @export var mantle_space_clearance := 0.05
+## TUNE: S21 ledge catch (setting `parkour_routes`): vertical speed below which a falling player grabs a ledge, m/s.
+@export var ledge_catch_fall_speed := -0.5
+## TUNE: S21 ledge catch: lowest ledge above the feet worth a pull-up (smaller lips are just landed on), m.
+@export var ledge_catch_min_rise := 0.35
