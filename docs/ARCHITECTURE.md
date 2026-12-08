@@ -452,6 +452,12 @@ CONTRACT: dressing is mesh only (no collision, nav or markers); `art_test` check
 (`game/art/vfx/rune_fire.gd`): cosmetic GPU particles, `RuneFire.spawn(parent, at, size, burst, seconds)`, `stop()`;
 used by `MageFeedback` (hit, Fire Wave) and the Ignite flame. The Potato preset hides it with all other particles.
 Chicken visual: `chicken.tscn` `Body/Model` = `game/chicken/chicken_model.glb` (Blender, `tools/art/blender/`).
+Salmara shading (`game/art/art_style.gd`, shader `game/art/shaders/salmara.gdshaderinc`): an `ArtStyle` node in
+`Main` swaps every opaque, saved or imported `StandardMaterial3D` on meshes entering the tree for a cached
+`ShaderMaterial` with one shared light model (soft wrap, painted light/shadow edge, paint grain; characters add a rim
+and foot shade), so town, props and characters match. CONTRACT: code-built materials (no `resource_path`) and
+transparent/unshaded/billboard ones are never swapped, so scripts can keep editing their own materials. `Main`'s
+`Sun` must shine down (`art_test` checks it: until S22 it pointed up, so floors and roofs got no sun or shadows).
 
 ## Tests
 `tools/run_tests.sh` runs every `tools/tests/*.sh`. Existing: `net_test.sh` (3 peers, positions + voice),

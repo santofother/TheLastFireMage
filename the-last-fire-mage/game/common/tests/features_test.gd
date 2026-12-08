@@ -268,6 +268,14 @@ func _phase2() -> void:
 		cannon.call(&"_on_interacted", ball)
 		await _ticks(4)
 		_expect(cannon.loaded_id == ball.peer_id and not ball.can_control(), cannon.loaded_id == 0, "villager climbs into the cannon")
+		# FIX(S22, Claude): the passenger can climb back out (it used to be stuck until the 15 s timeout).
+		cannon.server_climb_out(ball.peer_id)
+		await _ticks(4)
+		_check(cannon.loaded_id == 0 and ball.can_control() and cannon.cooldown_left <= HarborCannon.REENTRY_DELAY,
+			"villager climbs out of the cannon")
+		await _ticks(40) # REENTRY_DELAY
+		cannon.call(&"_on_interacted", ball)
+		await _ticks(4)
 		_me.rotation.y = 0.0
 		var hp2 := ball.health.hp
 		cannon.call(&"_on_interacted", _me)

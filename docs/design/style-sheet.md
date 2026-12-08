@@ -45,6 +45,10 @@ fire). Never more than one strong accent per facade.
 - Textures are painterly and albedo-only, with light baked in (lit top edges, dark mortar). One shared texture per
   material family, tinted per palette key; world-space triplanar so generated geometry needs no UVs.
 - Detail scale: about one feature per 25–40 cm (a block course, a roof tile, a board). Nothing finer.
+- One light model for everything (Salmara shading, `game/art/art_style.gd`): walls, props and characters share the
+  same soft sun wrap, the same soft painted light/shadow edge and the same faint paint grain. Characters only add a
+  warm rim and a little shade at the feet. Busy textures are calmed (cobbles at half contrast, warmed). Shadows
+  take the environment's lavender ambient; the sun is warm and comes from above at about 50° (mid-morning).
 
 ## Do
 - Warm key light from the sun, cool ambient; golden-hour feel by default.
@@ -63,4 +67,5 @@ fire). Never more than one strong accent per facade.
 - Textures: `game/art/textures/` (from `tools/art/build_textures.gd`).
 - Town materials: `game/art/town/<palette key>.tres` (from `tools/art/build_materials.gd`), used by
   `tools/map/generate.gd`; facade dressing from `tools/art/dress_town.gd`.
-- Style test scene: `game/art/style_test.tscn`. VFX: `game/art/vfx/`.
+- Style test scene: `game/art/style_test.tscn`. VFX: `game/art/vfx/`. Shading: `game/art/shaders/` + `art_style.gd`
+  (tune the WORLD / CHARACTER profiles and the per-texture DETAIL / TINT there).

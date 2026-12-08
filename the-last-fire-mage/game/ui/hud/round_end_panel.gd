@@ -7,6 +7,8 @@ extends Control
 ##   (MatchManager.end_game). Everyone: LEAVE LOBBY.
 ## - After the party (GameEvents.party_ended, back on the docks): FINAL STANDINGS. Host: PLAY AGAIN (same
 ##   lobby, new party through the docks countdown, nobody has to leave). Everyone: BACK TO THE DOCKS, LEAVE.
+## S22: in results mode the countdown line and buttons sit in the HUD's results card footer (Hud.results); the
+## final standings use the same ScoreSheet card. Falls back to a strip under the card if the HUD has no results.
 ## NET: local UI on every peer. Host buttons call server functions directly (the host is the server);
 ## LEAVE is local (NetworkManager.leave).
 ## Public API: `mode` (&"", &"results", &"final"), `info_text()`, `press(action)` with action
@@ -18,9 +20,7 @@ var mode: StringName = &""
 var _final_open := false
 var _standings: Array = []
 var _mouse_freed := false
-var _box: PanelContainer
-var _title: Label
-var _list: Label
+var _final: ScoreSheet
 var _info: Label
 var _buttons: HBoxContainer
 var _next_btn: Button
@@ -111,9 +111,11 @@ func _on_phase(phase: int, _duration: float) -> void:
 func _apply(next: StringName) -> void:
 	mode = next
 	visible = next != &""
-	_box.visible = next == &"final"
-	_title.visible = next == &"final"
-	_list.visible = next == &"final"
+	_final.visible = next == &"final"
+	if next == &"" and _info.get_parent() != _final.footer:
+		# Park the line + buttons in our own hidden card, so they never linger in the HUD's results card.
+		_info.reparent(_final.footer, false)
+		_buttons.reparent(_final.footer, false)
 	_free_mouse(next != &"")
 
 
@@ -138,12 +140,15 @@ func _update(match_system: MatchManager) -> void:
 		_again_btn.visible = false
 		_docks_btn.visible = false
 	else:
-		_title.text = "FINAL STANDINGS"
-		var lines := PackedStringArray()
-		for i in _standings.size():
-			var entry: Dictionary = _standings[i]
-			lines.append("%d.  %s  ·  %d pts" % [i + 1, String(entry.get("name", "?")).to_upper(), int(entry.get("total", 0))])
-		_list.text = "\n".join(lines) if not lines.is_empty() else "No rounds were finished."
+		var rows: Array = []
+		var me := multiplayer.get_unique_id() if multiplayer.has_multiplayer_peer() else 0
+		for entry: Dictionary in _standings:
+			var id := int(entry.get("peer_id", entry.get("id", 0)))
+			rows.append({"name": String(entry.get("name", "?")), "role": -1, "alive": null, "kills": -1,
+				"total": int(entry.get("total", 0)), "local": id != 0 and id == me})
+		var champion := String(_standings[0].get("name", "")) if not _standings.is_empty() else ""
+		_final.show_sheet({"title": "FINAL STANDINGS", "rows": rows,
+			"subtitle": ("%s is the champion" % champion) if champion else "No rounds were finished."})
 		_info.text = "Play again with the same lobby, or walk the docks." if host else "Waiting for the host to play again."
 		_next_btn.visible = false
 		_end_btn.visible = false
@@ -153,13 +158,19 @@ func _update(match_system: MatchManager) -> void:
 	_place_info()
 
 
-# Results mode: the line + buttons sit in a strip under the HUD's results card. Final mode: inside the box.
+# Results mode: the line + buttons sit in the HUD results card's footer (or a strip if there is no card).
+# Final mode: in the final standings card.
 func _place_info() -> void:
-	var holder: Control = _box.get_node("V") if mode == &"final" else self
+	var hud := get_parent() as Hud
+	var holder: Control = self
+	if mode == &"final":
+		holder = _final.footer
+	elif hud != null and hud.results != null and hud.showing_results():
+		holder = hud.results.footer
 	if _info.get_parent() != holder:
 		_info.reparent(holder, false)
 		_buttons.reparent(holder, false)
-	if mode == &"results":
+	if holder == self:
 		for c: Control in [_info, _buttons]:
 			c.set_anchors_preset(Control.PRESET_TOP_LEFT)
 			c.anchor_left = .2
@@ -195,44 +206,25 @@ func _free_mouse(free: bool) -> void:
 
 
 func _build() -> void:
-	_box = PanelContainer.new()
-	_box.name = "Final"
-	_box.anchor_left = .3
-	_box.anchor_right = .7
-	_box.anchor_top = .16
-	_box.anchor_bottom = .84
-	var style := UiStyle.panel()
-	style.set_content_margin_all(28)
-	_box.add_theme_stylebox_override("panel", style)
-	add_child(_box)
-	var v := VBoxContainer.new()
-	v.name = "V"
-	v.add_theme_constant_override("separation", 16)
-	_box.add_child(v)
-	_title = UiStyle.heading("FINAL STANDINGS", 44)
-	v.add_child(_title)
-	_list = Label.new()
-	_list.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_list.add_theme_font_override("font", UiStyle.body_font())
-	_list.add_theme_font_size_override("font_size", 24)
-	_list.add_theme_color_override("font_color", UiStyle.CREAM)
-	v.add_child(_list)
+	_final = ScoreSheet.new(620.0, 0.45)
+	_final.name = "Final"
+	add_child(_final)
 	_info = Label.new()
 	_info.name = "Info"
 	_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_info.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_info.add_theme_font_size_override("font_size", 20)
+	_info.add_theme_font_override("font", UiStyle.title_font())
+	_info.add_theme_font_size_override("font_size", 18)
 	_info.add_theme_color_override("font_color", Color("ffb766"))
 	_info.add_theme_color_override("font_shadow_color", Color.BLACK)
-	_info.add_theme_constant_override("shadow_offset_x", 2)
+	_info.add_theme_constant_override("shadow_offset_x", 1)
 	_info.add_theme_constant_override("shadow_offset_y", 2)
-	v.add_child(_info)
+	_final.footer.add_child(_info)
 	_buttons = HBoxContainer.new()
 	_buttons.name = "Buttons"
 	_buttons.alignment = BoxContainer.ALIGNMENT_CENTER
 	_buttons.add_theme_constant_override("separation", 14)
-	v.add_child(_buttons)
+	_final.footer.add_child(_buttons)
 	_next_btn = _button("NEXT ROUND NOW", &"next", true)
 	_end_btn = _button("END GAME", &"end", false)
 	_again_btn = _button("PLAY AGAIN", &"again", true)
@@ -244,7 +236,7 @@ func _button(text: String, action: StringName, primary: bool) -> Button:
 	var b := Button.new()
 	b.name = String(action).capitalize() + "Button"
 	b.text = text
-	b.custom_minimum_size = Vector2(190, 46)
+	b.custom_minimum_size = Vector2(190, 42)
 	if primary:
 		UiStyle.style_primary(b, 20)
 	else:

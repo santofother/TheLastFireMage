@@ -4,14 +4,23 @@ extends Node3D
 ## Two villagers: one presses E to climb in (input locked inside the barrel), a second presses E to fire it the way
 ## they face (pitch `FunkyTuning.cannon_pitch_deg`). The cannonball flops through the air (no fall damage) and, like
 ## any flung body, stuns the Mage it hits. Cooldown `cannon_cooldown`. The Mage can't use it (v1).
-## Public API: `loaded_id` (every peer), `cooldown_left` (every peer), `fire_dir(gunner) -> Vector3`.
+## The passenger can climb back out with E or Space (FIX(S22): before, only the 15 s timeout let them out).
+## Public API: `loaded_id` (every peer), `cooldown_left` (every peer), `fire_dir(gunner) -> Vector3`,
+## `server_climb_out(peer_id)` (server).
 ## NET: server decides through the Interactable; state mirrored with `_rpc_state`. Setting `harbor_cannon`.
+
+const EXIT_GRACE := 0.35 ## s after climbing in before E/Space climbs out (the same E press must not count)
+## s after climbing out before anyone can climb in (on the host the same E press would put you straight back in)
+const REENTRY_DELAY := 0.5
+const EXIT_PROMPT := "E / Space · Climb out"
 
 ## Peer inside the barrel (0 = empty). Every peer.
 var loaded_id := 0
 ## Seconds until it can be loaded again. Every peer (counts down locally).
 var cooldown_left := 0.0
 var _loaded_for := 0.0 # NET: server, seconds the current passenger has waited
+var _seated_for := 0.0 # NET: passenger's peer, seconds since it got in (exit grace + prompt)
+var _prompt_shown := false # NET: passenger's peer
 var _barrel: Node3D
 
 
@@ -43,6 +52,7 @@ func _tuning() -> FunkyTuning:
 
 func _physics_process(delta: float) -> void:
 	cooldown_left = maxf(0.0, cooldown_left - delta)
+	_tick_passenger(delta)
 	if loaded_id != 0 and Net.is_server(self):
 		_loaded_for += delta
 		var p := Players.get_player(loaded_id) as Player
@@ -50,6 +60,42 @@ func _physics_process(delta: float) -> void:
 			p.teleport(_seat())
 		if _loaded_for > _tuning().cannon_max_wait:
 			_release(false)
+
+
+## NET: server only. Lets `peer_id` out of the barrel (not fired) if it is the passenger.
+func server_climb_out(peer_id: int) -> void:
+	if Net.is_server(self) and peer_id != 0 and peer_id == loaded_id:
+		print("[Funky] %d climbed out of the cannon" % peer_id)
+		_release(false)
+		_set_state(0, REENTRY_DELAY)
+
+
+# NET: passenger's own peer. The passenger's input is locked (Player clears it), so read the keys here.
+func _tick_passenger(delta: float) -> void:
+	var me := multiplayer.get_unique_id() if multiplayer.has_multiplayer_peer() else 1
+	if loaded_id == 0 or loaded_id != me:
+		_seated_for = 0.0
+		if _prompt_shown:
+			_prompt_shown = false
+			GameEvents.interact_prompt_changed.emit("")
+		return
+	_seated_for += delta
+	if _seated_for < EXIT_GRACE or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		return
+	if not _prompt_shown:
+		# WHY: the Interactor blanks the prompt while input is locked; it only re-emits on change, so this sticks.
+		_prompt_shown = true
+		GameEvents.interact_prompt_changed.emit(EXIT_PROMPT)
+	if Input.is_action_just_pressed(&"interact") or Input.is_action_just_pressed(&"jump"):
+		if Net.is_server(self):
+			server_climb_out(me)
+		else:
+			_rpc_climb_out.rpc_id(1)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_climb_out() -> void:
+	server_climb_out(Net.sender_id(self))
 
 
 ## World direction a shot from `gunner` takes (their facing, pitched up).

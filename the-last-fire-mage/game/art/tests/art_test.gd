@@ -2,9 +2,10 @@ extends Node3D
 ## S22 art pipeline checks, headless. Owner: S22. Run by tools/tests/art_test.sh.
 ## Every town palette key has a textured triplanar material; the town keeps its art dressing and that dressing
 ## has no collision; the chicken model stands on the ground at the old size; RuneFire builds and frees itself;
-## the style test scene loads; the game uses the S22 day environment.
+## the style test scene loads; the game uses the S22 day environment; Salmara shading swaps saved materials (not
+## code-built ones) and Main has its ArtStyle node and a sun that shines down.
 
-const CHECKS := 7
+const CHECKS := 9
 var _failed := false
 
 
@@ -14,6 +15,7 @@ func _ready() -> void:
 	_check_chicken()
 	_check_style_scene()
 	_check_environment()
+	_check_salmara()
 	await _check_rune_fire()
 	print("[TEST] ART %s" % ("FAIL" if _failed else "PASSED"))
 	get_tree().quit(1 if _failed else 0)
@@ -123,6 +125,45 @@ func _check_environment() -> void:
 					found = env != null and env.resource_path == "res://game/art/environment/salmara_day.tres"
 	if not found:
 		_fail("main.tscn does not use the S22 day environment")
+
+
+func _check_salmara() -> void:
+	var town_mat := load("res://game/art/town/honey.tres") as Material
+	var swapped := ArtStyle.convert_material(town_mat, false) as ShaderMaterial
+	if swapped == null or swapped.get_shader_parameter(&"world_triplanar") != true:
+		_fail("town material not swapped to Salmara world triplanar")
+	elif ArtStyle.convert_material(town_mat, false) != swapped:
+		_fail("Salmara materials are not cached (draw calls would grow)")
+	# CONTRACT: scripts keep editing their own code-built materials, so those are never swapped.
+	var own := StandardMaterial3D.new()
+	if ArtStyle.convert_material(own, false) != own:
+		_fail("a code-built material was swapped")
+	var villager := (load("res://game/player/villager/red-villager-animations.glb") as PackedScene).instantiate()
+	var count := ArtStyle.stylize(villager)
+	var rim := 0.0
+	for node: Node in villager.find_children("*", "MeshInstance3D", true, false):
+		var m := (node as MeshInstance3D).get_active_material(0) as ShaderMaterial
+		if m:
+			rim = maxf(rim, float(m.get_shader_parameter(&"rim")))
+	if count < 5 or rim <= 0.0:
+		_fail("villager not stylised as a character (%d surfaces, rim %.2f)" % [count, rim])
+	villager.free()
+	var state := (load("res://game/main.tscn") as PackedScene).get_state()
+	var has_node := false
+	for i in state.get_node_count():
+		if state.get_node_name(i) == &"ArtStyle":
+			has_node = true
+		if state.get_node_name(i) != &"Sun":
+			continue
+		for p in state.get_node_property_count(i):
+			if state.get_node_property_name(i, p) == &"transform":
+				var sun_dir := -(state.get_node_property_value(i, p) as Transform3D).basis.z
+				# FIX(S22): the sun used to point up, so floors and roofs never got sunlight or shadows.
+				if sun_dir.y > -0.3:
+					_fail("Main's sun does not shine down (direction %s)" % sun_dir)
+	if not has_node:
+		_fail("main.tscn has no ArtStyle node")
+	print("[TEST] art salmara: villager %d surfaces" % count)
 
 
 func _check_rune_fire() -> void:

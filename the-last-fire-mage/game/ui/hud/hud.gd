@@ -1,4 +1,5 @@
-## In-round presentation. Owner: S08. Public API: GameEvents.system(&"hud"), `round_end` (S17 RoundEndPanel).
+## In-round presentation. Owner: S08. Public API: GameEvents.system(&"hud"), `round_end` (S17 RoundEndPanel),
+## `results` / `scoreboard` (S22 ScoreSheet cards: round results and hold-Tab scoreboard), `showing_results()`.
 ## Reads events and replicated state; never changes gameplay. NET: local on every peer.
 class_name Hud
 extends CanvasLayer
@@ -37,7 +38,16 @@ const STORM_FLASH_EVERY := 30.0 ## TUNE: s between storm status flashes
 const STORM_FLASH_ON := 3.0 ## TUNE: s each flash stays on screen
 const ROLE_BANNER_TIME := 5.0 ## TUNE: s the small "you are ..." banner shows when a round starts (S17: no reveal screen)
 var _banner_left := 0.0
-var _result := ""
+var _result := "" # plain-text results (tests read results.text); "" = no results card
+var _winner := 0
+var _reason := ""
+var _party: Array = [] # final standings while the party results card is up
+var _round_base: Dictionary = {} # S22: peer_id -> total at the start of this round, for the ROUND column
+var _round_base_ok := false
+## S22: results card (round results, or party standings) and the hold-Tab scoreboard. RoundEndPanel puts its
+## countdown and buttons in `results.footer`.
+var results: ScoreSheet
+var scoreboard: ScoreSheet
 ## S17: results countdown + NEXT ROUND / END GAME / PLAY AGAIN / LEAVE buttons (also shown on the docks).
 var round_end: RoundEndPanel
 var _local: Node
@@ -69,6 +79,10 @@ func _ready() -> void:
 	splat_fx = Splat.new()
 	splat_fx.name = "Splat"
 	_root.add_child(splat_fx)
+	# S22: the cards draw over the overlays above; who is talking stays readable on top.
+	_root.move_child(scoreboard, -1)
+	_root.move_child(results, -1)
+	_root.move_child(_labels.Speaking, -1)
 	GameEvents.phase_changed.connect(_on_phase)
 	GameEvents.role_assigned.connect(_on_role)
 	GameEvents.local_player_ready.connect(_on_local)
@@ -145,8 +159,15 @@ func _build() -> void:
 	_label("Prompt", Rect2(.3, .68, .4, .07), 24, HORIZONTAL_ALIGNMENT_CENTER)
 	_label("Hint", Rect2(.7, .91, .27, .05), 16, HORIZONTAL_ALIGNMENT_RIGHT)
 	_labels.Hint.text = "Hold Tab · scoreboard     V · speak"
-	_label("Scoreboard", Rect2(.22, .24, .56, .49), 21, HORIZONTAL_ALIGNMENT_CENTER, true)
-	_label("Results", Rect2(.18, .23, .64, .55), 23, HORIZONTAL_ALIGNMENT_CENTER, true)
+	# S22: table cards instead of the old centred text blocks (they overlapped the HUD and the buttons).
+	scoreboard = ScoreSheet.new(720.0, 0.3)
+	scoreboard.name = "Scoreboard"
+	scoreboard.visible = false
+	_root.add_child(scoreboard)
+	results = ScoreSheet.new(780.0, 0.55)
+	results.name = "Results"
+	results.visible = false
+	_root.add_child(results)
 	_root.resized.connect(_layout_meter)
 	_build_stamina()
 	_build_status()
@@ -194,8 +215,8 @@ func _refresh_status() -> void:
 		elif player.stun_time_left() > 0.0:
 			text = "STUNNED"
 	_labels.Status.text = text
-	_labels.Status.visible = text != ""
-	_status_bar.visible = fraction >= 0.0
+	_labels.Status.visible = text != "" and not _card_up()
+	_status_bar.visible = fraction >= 0.0 and not _card_up()
 	_status_bar.value = clampf(fraction, 0.0, 1.0)
 
 func _build_stamina() -> void:
@@ -291,8 +312,11 @@ func _process(delta: float) -> void:
 		_refresh()
 		var objectives := GameEvents.system(&"objectives") as ObjectiveManager
 		_labels.Objective.text = objectives.status_text(_local) if objectives and is_instance_valid(_local) else ""
-	_labels.Scoreboard.visible = _root.visible and Input.is_action_pressed("scoreboard")
-	_labels.Results.visible = not _result.is_empty() and not _labels.Scoreboard.visible
+	var board := _root.visible and Input.is_action_pressed("scoreboard")
+	if board != scoreboard.visible:
+		scoreboard.visible = board
+		_refresh() # S22: the HUD steps aside for the scoreboard card too
+	results.visible = not _result.is_empty() and not scoreboard.visible
 	_refresh_stamina()
 	_refresh_status()
 
@@ -303,7 +327,12 @@ func _local_id() -> int:
 	return multiplayer.get_unique_id() if multiplayer.has_multiplayer_peer() else 0
 
 func _name_for(id: int) -> String:
-	return str(NetworkManager.player_names.get(id, "Player %d" % id)) if id != 0 else "Firestorm / environment"
+	if id == 0:
+		return "Firestorm / environment"
+	if NetworkManager.player_names.has(id):
+		return str(NetworkManager.player_names[id])
+	var p := Players.get_player(id) # S22: bots are not in player_names ("Player 1000000" on the results)
+	return String(p.get(&"display_name")) if p else "Player %d" % id
 
 func _on_local(player: Node) -> void:
 	_local = player
@@ -321,6 +350,8 @@ func _on_phase(phase: int, duration: float) -> void:
 	_remaining = duration
 	if phase == Enums.Phase.HEAD_START:
 		_banner_left = ROLE_BANNER_TIME
+		_round_base = _scores.duplicate()
+		_round_base_ok = true
 	elif phase != Enums.Phase.HUNT:
 		_banner_left = 0.0
 	if phase == Enums.Phase.LOBBY or phase == Enums.Phase.ROLE_REVEAL:
@@ -336,8 +367,10 @@ func _on_phase(phase: int, duration: float) -> void:
 		_next_left = 0
 		_warning_stage = 0
 		_result = ""
+		_party.clear()
 		_labels.Prompt.text = ""
 		if phase == Enums.Phase.LOBBY:
+			_round_base_ok = false
 			_roles.clear()
 			_role = Enums.Role.NONE
 	_refresh()
@@ -389,10 +422,14 @@ func _on_score(id: int, total: int) -> void:
 	_refresh()
 
 func _on_result(winner: int, reason: String) -> void:
-	_result = "%s WIN\n%s" % ["MAGE" if winner == Enums.Winner.MAGE else "VILLAGERS", reason.replace("_", " ")]
+	_winner = winner
+	_reason = reason
+	_party.clear()
+	_result = "%s\n%s" % [_result_title(), _reason_text()]
 	_refresh()
 
 func _on_party(standings: Array) -> void:
+	_party = standings.duplicate()
 	_result = "PARTY RESULTS"
 	for entry in standings:
 		_result += "\n%s · %d points" % [entry.name, entry.total]
@@ -475,9 +512,111 @@ func _refresh() -> void:
 		if Time.get_ticks_msec() / 1000.0 - float(voice_state[id].last) < VoiceManager.SPEAKING_TIMEOUT:
 			speakers.append("● %s" % _name_for(id))
 	_labels.Speaking.text = "\n".join(speakers)
-	_labels.Scoreboard.text = "SCOREBOARD\n\n" + _summary()
-	_labels.Results.visible = not _result.is_empty()
-	_labels.Results.text = _result + "\n\n" + _summary() + awards_text()
+	_update_sheets()
+	_hide_for_results()
+
+## S22: true while the results card is up (the in-round HUD steps aside for it).
+func showing_results() -> bool:
+	return not _result.is_empty() and (_phase == Enums.Phase.RESULTS or not _party.is_empty())
+
+
+func _card_up() -> bool:
+	return showing_results() or (scoreboard != null and scoreboard.visible)
+
+
+const REASONS := {"mage_died": "The Mage has fallen", "all_dead": "Every villager burned",
+	"timeout": "The villagers outlasted the fire", "escaped": "The villagers escaped by boat",
+	"mage_left": "The Mage fled the town"}
+
+
+func _result_title() -> String:
+	return "MAGE WINS" if _winner == Enums.Winner.MAGE else "VILLAGERS WIN"
+
+
+func _reason_text() -> String:
+	return String(REASONS.get(_reason, _reason.replace("_", " ").capitalize()))
+
+
+func _speaking_ids() -> Array:
+	var ids := []
+	if VoiceManager.local_speaking:
+		ids.append(_local_id())
+	var voice_state: Dictionary = VoiceManager.get("_speakers")
+	for id in voice_state:
+		if Time.get_ticks_msec() / 1000.0 - float(voice_state[id].last) < VoiceManager.SPEAKING_TIMEOUT:
+			ids.append(id)
+	return ids
+
+
+# One row per player for the cards, best total first.
+func _sheet_rows(with_round: bool) -> Array:
+	var ids := _roles.keys()
+	for id in _scores:
+		if not ids.has(id):
+			ids.append(id)
+	var talking := _speaking_ids()
+	var rows: Array = []
+	for id: int in ids:
+		var total := int(_scores.get(id, 0))
+		rows.append({"name": _name_for(id), "role": int(_roles.get(id, -1)),
+			"alive": (not _dead.has(id)) if _roles.has(id) else null, "kills": int(_kills.get(id, 0)),
+			"round": total - int(_round_base.get(id, 0)) if with_round else 0, "total": total,
+			"local": id == _local_id(), "speaking": talking.has(id)})
+	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return a["total"] > b["total"] if a["total"] != b["total"] else String(a["name"]) < String(b["name"]))
+	return rows
+
+
+func _update_sheets() -> void:
+	results.visible = not _result.is_empty() # _process hides it again while Tab shows the scoreboard
+	var seconds := ceili(_remaining)
+	var notes := PackedStringArray()
+	var scoring := GameEvents.system(&"scoring")
+	if scoring != null and bool(scoring.get(&"party_active")) and int(scoring.get(&"round_total")) > 0:
+		notes.append("ROUND %d OF %d" % [int(scoring.get(&"round_index")), int(scoring.get(&"round_total"))])
+	notes.append("%s %02d:%02d" % [Enums.phase_name(_phase).replace("HeadStart", "Head start").replace("RoleReveal", "Roles").to_upper(),
+		seconds / 60, seconds % 60])
+	var mod := modifier_line("")
+	if not mod.is_empty():
+		notes.append(mod.get_slice(" · ", 0))
+	if NetworkManager.ping_ms >= 0:
+		notes.append("PING %d ms" % NetworkManager.ping_ms)
+	scoreboard.show_sheet({"title": "SCOREBOARD", "note": "  ·  ".join(notes), "rows": _sheet_rows(false),
+		"text": "SCOREBOARD\n\n" + _summary()})
+	if not _party.is_empty():
+		var rows: Array = []
+		for entry: Dictionary in _party:
+			var id := int(entry.get("peer_id", entry.get("id", 0)))
+			rows.append({"name": String(entry.get("name", "?")), "role": -1, "alive": null, "kills": -1,
+				"total": int(entry.get("total", 0)), "local": id != 0 and id == _local_id()})
+		results.show_sheet({"title": "PARTY RESULTS", "subtitle": "Final standings", "rows": rows, "text": _result})
+	elif not _result.is_empty():
+		var mage_won := _winner == Enums.Winner.MAGE
+		var awards: Array = []
+		var score_sys := scoring as ScoringManager
+		if score_sys:
+			awards = score_sys.last_awards
+		results.show_sheet({"title": _result_title(), "subtitle": _reason_text(), "note": modifier_line(""),
+			"accent": Color("ff8a4c") if mage_won else UiStyle.GOLD, "rows": _sheet_rows(_round_base_ok),
+			"show_round": _round_base_ok, "awards": awards, "text": _result + "\n\n" + _summary() + awards_text()})
+
+
+# S22: while the results card (or the Tab scoreboard) is up, the in-round HUD (health, power, cooldowns, prompts, feed) steps aside so
+# nothing overlaps the card (P1 playtest screenshot: power bar and awards under the buttons).
+func _hide_for_results() -> void:
+	if not _card_up():
+		for key in ["Phase", "Role", "Objective", "Reveal", "Warning", "Feed", "Prompt", "Hint", "Extras", "Blind"]:
+			_labels[key].visible = true
+		return
+	for key in ["Phase", "Role", "Objective", "Reveal", "Warning", "Feed", "Prompt", "Hint", "Health", "Extras",
+			"Power", "Carry", "Cooldowns", "Status", "Blind"]:
+		_labels[key].visible = false
+	_health_meter.visible = false
+	_meter.visible = false
+	_status_bar.visible = false
+	if compass:
+		compass.visible = false
+
 
 ## I11 (S21): the awards block under the results ("" until the server sent them, or with awards off).
 func awards_text() -> String:

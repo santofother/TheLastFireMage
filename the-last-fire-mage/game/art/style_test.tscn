@@ -1,5 +1,6 @@
-[gd_scene load_steps=24 format=3]
+[gd_scene load_steps=25 format=3]
 
+[ext_resource type="Script" path="res://game/art/art_style.gd" id="art_style"]
 [ext_resource type="Material" path="res://game/art/town/honey.tres" id="m_honey"]
 [ext_resource type="Material" path="res://game/art/town/cream.tres" id="m_cream"]
 [ext_resource type="Material" path="res://game/art/town/deep_stone.tres" id="m_deep"]
@@ -53,6 +54,9 @@ bottom_radius = 0.15
 height = 0.55
 
 [node name="StyleTest" type="Node3D"]
+
+[node name="ArtStyle" type="Node" parent="."]
+script = ExtResource("art_style")
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
 environment = ExtResource("env")

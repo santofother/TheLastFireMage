@@ -22,17 +22,21 @@
 [ext_resource type="Script" path="res://game/events/event_manager.gd" id="20_events"]
 [ext_resource type="Script" path="res://game/lobby/lobby_games.gd" id="21_lobby_games"]
 [ext_resource type="Environment" path="res://game/art/environment/salmara_day.tres" id="22_salmara_day"]
+[ext_resource type="Script" path="res://game/art/art_style.gd" id="23_art_style"]
 
 [node name="Main" type="Node3D" unique_id=750034229]
 script = ExtResource("1_main")
+
+[node name="ArtStyle" type="Node" parent="." unique_id=530118842]
+script = ExtResource("23_art_style")
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=197558505 groups=["world_environment"]]
 environment = ExtResource("22_salmara_day")
 
 [node name="Sun" type="DirectionalLight3D" parent="." unique_id=201406411 groups=["sun"]]
-transform = Transform3D(1, 0, 0, 0, 0.643, -0.766, 0, 0.766, 0.643, 0, 10, 0)
-light_color = Color(1, 0.9, 0.74, 1)
-light_energy = 1.25
+transform = Transform3D(0.8192, 0.4394, -0.3687, 0, 0.6428, 0.766, 0.5736, -0.6275, 0.5265, 0, 10, 0)
+light_color = Color(1, 0.88, 0.7, 1)
+light_energy = 1.5
 shadow_enabled = true
 
 [node name="Map" type="Node3D" parent="." unique_id=973645091]

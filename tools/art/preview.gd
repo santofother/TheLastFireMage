@@ -48,13 +48,14 @@ func _render() -> void:
 	root.add_child(world)
 	var scene := (load(scene_path) as PackedScene).instantiate()
 	world.add_child(scene)
+	ArtStyle.stylize(scene) # Salmara shading, as Main does in game (no-op for scenes with their own ArtStyle node)
 	if get_first_node_in_group(&"world_environment") == null and scene.find_children("*", "WorldEnvironment").is_empty():
 		var env := WorldEnvironment.new()
 		env.environment = load("res://game/art/environment/salmara_day.tres")
 		world.add_child(env)
 		var sun := DirectionalLight3D.new()
-		sun.light_color = Color(1.0, 0.9, 0.74)
-		sun.light_energy = 1.25
+		sun.light_color = Color(1.0, 0.88, 0.7) # same as Main's sun
+		sun.light_energy = 1.5
 		sun.shadow_enabled = true
 		sun.directional_shadow_max_distance = 120
 		world.add_child(sun)
