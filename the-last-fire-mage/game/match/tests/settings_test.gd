@@ -1,7 +1,8 @@
 extends Node
 ## Host settings (I18) regression. Owner: S21. Run by tools/tests/settings_test.sh.
-## Host (`--setting=storm_on=off,speed=150%`): checks the CLI values, the group rules, the panel's tabs and
-## search, then changes a value through the host panel path. Clients: the early one and a late joiner must
+## Host (`--settings-preset=Testing: no storm --setting=storm_on=off,speed=150%`): checks the CLI values, named
+## presets (S21b: built-ins valid, save/load/delete in a test-only file, LOAD through the panel path), the group
+## rules, the panel's tabs and search, then changes a value through the host panel path. Clients: the early one and a late joiner must
 ## end up with the host's values (CLI toggle off, speed factor applied to their own tuning, panel change).
 ## NET: host = server; clients only read.
 
@@ -35,6 +36,8 @@ func _host() -> void:
 	_check(not GameSettings.enabled(&"storm_on"), "CLI turned the storm off on the host")
 	_check(is_equal_approx(GameSettings.factor(&"speed"), 1.5), "CLI '150%' set the speed factor")
 	_check(GameSettings.enabled(&"made_up_id"), "unknown ids count as on")
+	_check(is_equal_approx(GameSettings.factor(&"length"), 3.0), "CLI --settings-preset applied before --setting")
+	await _presets()
 	# Group rules with test-only defs (real sky/dead_view members are hidden meanwhile).
 	GameSettings._test_only = true
 	GameSettings._test_defs = [
@@ -81,11 +84,44 @@ func _host() -> void:
 	await _ticks(240) # let both clients check and leave
 
 
+## S21b (I18): named presets. Ends with the same values it started with (the clients check those).
+func _presets() -> void:
+	GameSettings.presets_path = "user://settings_test_presets_%d.cfg" % OS.get_process_id()
+	for n: String in GameSettings.BUILTIN_PRESETS:
+		var raw: Dictionary = GameSettings.BUILTIN_PRESETS[n]
+		var bad := raw.keys().filter(func(k: String) -> bool:
+			var d := GameSettings.def(StringName(k))
+			return d.is_empty() or GameSettings._coerce(d, raw[k]) == null)
+		_check(bad.is_empty(), "built-in preset '%s' only uses known ids and valid values %s" % [n, bad])
+	var start := GameSettings.values.duplicate()
+	_check(GameSettings.save_preset("Mine"), "save the current settings as 'Mine'")
+	_check(not GameSettings.save_preset("Default") and not GameSettings.save_preset("  "), "built-in and empty names refused")
+	_check(Array(GameSettings.preset_names()).slice(0, 2) == ["Default", "Testing: no storm"]
+		and GameSettings.preset_names().has("Mine"), "names: built-ins first, then yours %s" % [GameSettings.preset_names()])
+	GameSettings.apply_preset("Classic (no extras)")
+	_check(not GameSettings.enabled(&"juice") and GameSettings.choice(&"world_event") == &"off"
+		and GameSettings.enabled(&"dead_overhead") and GameSettings.enabled(&"storm_on"), "Classic turns the extras off")
+	_check(not GameSettings.apply_preset("Nope"), "an unknown preset changes nothing")
+	_check(not GameSettings.enabled(&"juice"), "...and leaves the values alone")
+	_match.call(&"_on_preset_requested", "Mine") # the host panel's LOAD path (broadcasts)
+	_check(GameSettings.values == start, "loading 'Mine' restores what was saved %s" % [GameSettings.values])
+	var panel = _match.get(&"_settings_panel")
+	panel.refresh_presets("Mine")
+	var pick: OptionButton = panel.get(&"_preset_pick")
+	_check(String(pick.get_item_metadata(pick.selected)) == "Mine" and not (panel.get(&"_preset_delete") as Button).disabled,
+		"panel lists 'Mine' and lets you delete it")
+	_check(GameSettings.delete_preset("Mine") and not GameSettings.preset_names().has("Mine"), "delete your preset")
+	_check(not GameSettings.delete_preset("Default"), "built-ins can't be deleted")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(GameSettings.presets_path))
+	await get_tree().process_frame
+
+
 func _client() -> void:
 	var ok := await _until(func() -> bool: return is_equal_approx(GameSettings.factor(&"stamina"), 2.0), 1200)
 	_check(ok, "host's panel change reached this client")
 	_check(not GameSettings.enabled(&"storm_on"), "host CLI toggle (storm off) reached this client")
 	_check(is_equal_approx(GameSettings.factor(&"speed"), 1.5), "host CLI factor reached this client")
+	_check(is_equal_approx(GameSettings.factor(&"length"), 3.0), "host CLI preset reached this client")
 	var base := (load("res://game/player/tuning_villager.tres") as PlayerTuning).walk_speed
 	var me := Players.local_player()
 	_check(is_equal_approx(me.tuning.walk_speed, base * 1.5), "speed factor applied to live tuning (%.2f vs %.2f)" % [me.tuning.walk_speed, base])

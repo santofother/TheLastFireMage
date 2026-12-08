@@ -117,7 +117,10 @@ read with `factor(id)`, `enabled(id)` (unknown ids count as on), `choice(id)`. T
 `set_value(id, v)` (enforces groups, returns the host notices), `reset_tab(tab)`, `reset()`; `MatchManager` broadcasts
 the whole dict (`_rpc_settings`, also in the late-join snapshot). CLI `--setting=id=value[,id=value]` (number or `150%`,
 on/off, option name), applied by the server's MatchManager at startup. The panel (`game/match/game_settings_panel.gd`)
-builds itself from `DEFS` (tabs, search across tabs, Reset tab/all). Every feature adds one toggle (plus its main
+builds itself from `DEFS` (tabs, search across tabs, Reset tab/all). Named presets (S21b): `BUILTIN_PRESETS`
+(read-only) plus the host's own in `user://settings_presets.cfg` (`save_preset`/`delete_preset`, local file);
+`apply_preset(name)` is server-side and goes out in the same `_rpc_settings` broadcast; CLI `--settings-preset=Name`
+runs before `--setting=`. Every feature adds one toggle (plus its main
 numbers as mults) and reads it where it acts. `contract_test` checks every entry is well formed.
 Round-modifier overlay (S21, I09): `GameSettings.set_overlay({"section.prop": mult})` multiplies live tuning on top of
 the host factors (section = the `--tune=` section passed to `Tuning.load_tuning`, which now calls
@@ -393,7 +396,9 @@ in_lobby)` (lobby: anyone; villager → villager or a stunned mage; mage → vil
 owner requests `request_kick(player, prop, impulse)` and `request_hit(player, other, vel)` (a flung body
 flops villagers and stuns the mage). `FunkyAbilities` (`Player/Abilities/Funky`, all roles via `RoleScenes`)
 does the villager slap. `RagdollRig` is a SkeletonModifier3D built lazily per visible skeleton; it only
-changes looks, the CharacterBody3D stays the source of truth. `PhysicsProp` (group `funky_prop`) is
+changes looks, the CharacterBody3D stays the source of truth. S21b I17 (setting `death_ragdoll`): every peer turns a
+dead player's body into a ragdoll from `Health.died` (`PlayerFunk`: knocked away from the killer, hips pinned just above
+the capsule's feet) and `RagdollRig.settle()` freezes it after a few seconds; revive/round reset blends back. `PhysicsProp` (group `funky_prop`) is
 simulated on the server, frozen and lerped on clients (`net_xform`, 20 Hz). `Bouncer` and `SlipperyFish`
 are trigger Areas that act on the local owner's player only.
 S21 I16: Jump while carrying a villager → `FunkyManager.request_launch(player)` → server `server_launch(player)` (setting

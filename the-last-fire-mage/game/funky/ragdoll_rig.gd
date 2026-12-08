@@ -10,7 +10,8 @@ extends SkeletonModifier3D
 ## Jolt and does not depend on the editor's "Create physical skeleton" data (bodies come from bone names).
 ##
 ## Public API: `build() -> bool`, `start(velocity)`, `stop()`, `drive(target_hips, delta)`,
-## `is_running()`, `hips_position()`, `body_count()`, `max_spread()` (tests).
+## `is_running()`, `hips_position()`, `body_count()`, `max_spread()` (tests), `settle()` / `is_settled()`
+## (S21b death ragdoll: freeze a corpse where it lies; it wakes again if its target moves away).
 
 ## Bone, bone the capsule reaches to ("" = sphere above it), radius (m, for a 1 m villager), mass (kg).
 const PARTS := [
@@ -41,6 +42,9 @@ var _blend_left := 0.0
 var _built := false
 var _hips_target := Vector3.ZERO
 var _last_target := Vector3.ZERO
+var _settled := false
+var _settled_at := Vector3.ZERO
+const SETTLE_WAKE := 0.6 # TUNE: m the target must move before a settled corpse simulates again
 
 
 ## Creates the bodies and joints from the current pose. Returns false if the rig lacks the bones.
@@ -132,6 +136,7 @@ func start(velocity: Vector3) -> void:
 		body.angular_velocity = Vector3(randf_range(-3, 3), randf_range(-3, 3), randf_range(-3, 3))
 	_hips_target = hips_position()
 	_last_target = _hips_target
+	_settled = false
 	_running = true
 	_blend_left = 0.0
 	influence = 1.0
@@ -148,10 +153,34 @@ func is_running() -> bool:
 	return _running
 
 
+## Freezes every body where it is (the pose stays applied). Used for corpses once they stop moving, so a
+## dead body costs nothing. `drive()` wakes it if the target moves more than SETTLE_WAKE.
+func settle() -> void:
+	if not _running or _settled or _parts.is_empty():
+		return
+	_settled = true
+	_settled_at = _last_target
+	for part in _parts:
+		var body: RigidBody3D = part.body
+		body.linear_velocity = Vector3.ZERO
+		body.angular_velocity = Vector3.ZERO
+		body.freeze = true
+
+
+func is_settled() -> bool:
+	return _settled
+
+
 ## Pulls the hips toward `target` (world) this tick. Call every physics tick while running.
 func drive(target: Vector3, delta: float) -> void:
 	if not _running or _parts.is_empty():
 		return
+	if _settled:
+		if target.distance_to(_settled_at) <= SETTLE_WAKE:
+			return
+		_settled = false
+		for part in _parts:
+			(part.body as RigidBody3D).freeze = false
 	var hips: RigidBody3D = _parts[0].body
 	var shift := target - hips.global_position
 	if shift.length() > TELEPORT_DISTANCE:
@@ -202,6 +231,7 @@ func _process_modification_with_delta(delta: float) -> void:
 
 func _park() -> void:
 	_running = false
+	_settled = false
 	active = false
 	influence = 1.0
 	for part in _parts:

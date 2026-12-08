@@ -17,7 +17,7 @@ turned on/off, and its main numbers tuned, from the host stall. That makes featu
 
 ### I18 — Host settings overhaul: tabs, search, toggles, exclusive groups · M ⚠
 - **Card (S17):** `docs/sessions/S21-backlog-build.md` phase 0.
-- **Built (S21):** phase 0 · `GameSettings` tabs/search/toggles/choices/groups, CLI `--setting=`. Named presets not built (S21b).
+- **Built (S21):** phase 0 · `GameSettings` tabs/search/toggles/choices/groups, CLI `--setting=`. S21b: named presets (built-ins Default · Testing: no storm · Classic (no extras) · Chaos night, plus your own saved on the host; CLI `--settings-preset=`).
 - **What:** The host settings panel gets **tabs** (suggested: Match · Mage · Villagers · Firestorm · Dead players ·
   World · Modifiers · Debug) and a **search bar** that filters across all tabs by label. Besides today's
   percentage sliders, settings can be **on/off toggles** and **choices** (dropdown). Some settings belong to a
@@ -230,7 +230,7 @@ turned on/off, and its main numbers tuned, from the host stall. That makes featu
 
 ### I17 — Juice: ragdoll + hit feel · S
 - **Card (S17):** `docs/sessions/S21-backlog-build.md` phase 1.
-- **Built (S21):** phase 1 · `juice` (hit feel, stun ragdoll). Death ragdoll not built (S21b).
+- **Built (S21):** phase 1 · `juice` (hit feel, stun ragdoll). S21b: death ragdoll, setting `death_ragdoll` (Match).
 - **What:** Ragdoll on stun and on death (the `RagdollRig` already exists), a short local freeze + camera kick when
   the knife hits, and a screen pulse when you take damage.
 - **Build:** local only. Never change `Engine.time_scale` (it's multiplayer); pause the animation and shake the

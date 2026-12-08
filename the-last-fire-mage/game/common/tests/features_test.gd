@@ -6,7 +6,8 @@ extends Node
 ## With `--features-off` the runner turns every toggle off and each check expects the feature to do nothing.
 ## The "on" run also picks `--setting=modifier=low_gravity`. Phase 3: voice reach + listener mult units, Mage extras
 ## Ember Ears (I05) and creepy broadcast (I25) before the villagers die, seagull view (I07) after the host dies.
-## Phase 4: disguise (I23), ember mark (I24), fire rune (I14), flare (I15). Later phases add their checks here.
+## Phase 4: disguise (I23), ember mark (I24), fire rune (I14), flare (I15). S21b: death ragdoll (I17).
+## Later phases add their checks here.
 ## NET: host = server; bots are idle (this test drives them).
 
 var _fails := 0
@@ -186,6 +187,9 @@ func _phase1() -> void:
 	_expect(_match.last_stand_id == _me.peer_id and is_equal_approx(float(_me.get(&"_speed_mods").get(&"last_stand", 1.0)), 1.15)
 		and VoiceManager.get_voice_group(_me.peer_id) == &"last_stand",
 		_match.last_stand_id == 0 and not _me.get(&"_speed_mods").has(&"last_stand"), "last stand for the host")
+	# S21b I17 death ragdoll: a dead villager's body goes limp (checked again below: it settles where it fell).
+	var corpse := villagers[0] as Player
+	_expect(corpse.funk.death_ragdoll_on(), not corpse.funk.death_ragdoll_on(), "dead body is a ragdoll")
 	# I26 last words, then I11 awards when the round ends.
 	_me.health.apply_damage(500.0, _mage.peer_id, &"knife")
 	await _ticks(4)
@@ -193,6 +197,12 @@ func _phase1() -> void:
 		"last words right after dying")
 	await get_tree().create_timer(SpectatorManager.LAST_WORDS_TIME + 0.4).timeout
 	_check(VoiceManager.get_voice_group(_me.peer_id) == &"dead", "dead voice group after the last words")
+	if not _off:
+		var rig := corpse.funk.ragdoll()
+		var settled := await _until(func() -> bool: return rig.is_settled(), 240)
+		_check(settled and rig.max_spread() < 2.0 and rig.hips_position().distance_to(corpse.global_position) < 1.5,
+			"corpse freezes where it fell (spread %.2f m, %.2f m from the body)" % [rig.max_spread(),
+			rig.hips_position().distance_to(corpse.global_position)])
 	await _until(func() -> bool: return not scoring.last_awards.is_empty(), 200)
 	var titles := scoring.last_awards.map(func(x: Dictionary) -> String: return x["title"])
 	_expect(titles.has("Mage's Favourite Victim") and hud.awards_text().contains("AWARDS"), titles.is_empty(),

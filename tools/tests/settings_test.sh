@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# S21 (I18): host settings. CLI flips a toggle on every peer, group rules, panel tabs/search, late joiner gets values.
+# S21 (I18): host settings. S21b: named presets (CLI + save/load/delete). CLI flips a toggle on every peer, group rules, panel tabs/search, late joiner gets values.
 set -euo pipefail
 source "$(dirname "$0")/lib.sh"
 TEST_SCENE=res://game/match/tests/settings_test.tscn
-launch_peer host --host --name=Host "--setting=storm_on=off,speed=150%"
+launch_peer host --host --name=Host "--settings-preset=Testing: no storm" "--setting=storm_on=off,speed=150%"
 sleep 0.5
 launch_peer early --join=127.0.0.1 --name=Early
 wait_log host '\[TEST\] settings flipped' 40

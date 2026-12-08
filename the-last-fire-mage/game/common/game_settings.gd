@@ -11,6 +11,10 @@ extends RefCounted
 ##   `choice(id)`, `set_values(d)` (all peers, from the host), `set_value(id, v)` (server: enforces groups and
 ##   returns notices), `reset_tab(tab)`, `reset()`, `apply_cli(text)` (`--setting=id=value[,id=value]`),
 ##   `register(tuning)` (called by Tuning.load_tuning so freshly loaded tuning picks the factors up).
+## - Named presets (S21b, I18): `preset_names()`, `preset_values(name)`, `is_builtin_preset(name)`,
+##   `save_preset(name)` / `delete_preset(name)` (the host's own `user://` file, `presets_path`), server
+##   `apply_preset(name)` (replaces every value). Built-ins in `BUILTIN_PRESETS` can't be saved over or deleted.
+##   CLI `--settings-preset=Name` (applied before `--setting=`).
 ## NET: the server's MatchManager broadcasts `values` to every peer (rpc `_rpc_settings`, also in the late-join
 ## snapshot); all peers apply locally. Groups are enforced on the server only; clients just display.
 ## WHY: tuning resources are loaded once per node, so factors are applied in place on every live copy
@@ -46,6 +50,8 @@ const DEFS: Array[Dictionary] = [
 		"help": "I11: Longest Fall, Chicken Hoarder, Loudest Scream... after each round."},
 	{"id": "juice", "label": "Hit feel (juice)", "tab": "Match", "kind": "toggle",
 		"help": "I17: damage pulse, knife kick and hit-stop, stunned players go limp."},
+	{"id": "death_ragdoll", "label": "Dead bodies go limp (ragdoll)", "tab": "Match", "kind": "toggle",
+		"help": "I17: a body tumbles away from the killer instead of playing the death pose."},
 	{"id": "champion_crown", "label": "Champion's crown", "tab": "Match", "kind": "toggle",
 		"help": "I27: the party leader wears a crown everyone can see."},
 	{"id": "mage_power_look", "label": "Mage shows its power", "tab": "Mage", "kind": "toggle",
@@ -130,6 +136,26 @@ const DEFS: Array[Dictionary] = [
 		"targets": [["FirestormTuning", "final_ring_fraction"]], "area": true},
 	{"id": "storm", "label": "Storm damage", "tab": "Firestorm", "kind": "mult", "targets": [["FirestormTuning", "damage_per_second"]]},
 ]
+
+## Read-only presets offered to every host (name -> {id: value}; missing ids = default). "Classic" turns every
+## S21 extra off so a round plays like before the backlog (dead players keep the overhead view).
+const BUILTIN_PRESETS := {
+	"Default": {},
+	"Testing: no storm": {"storm_on": false, "length": 3.0},
+	"Classic (no extras)": {"awards": false, "juice": false, "death_ragdoll": false, "champion_crown": false, "mage_power_look": false,
+		"last_stand": false, "hide_muffle": false, "chicken_coop": false, "last_words": false, "storm_compass": false,
+		"friend_launch": false, "chicken_hat": false, "harbor_cannon": false, "water_waves": false,
+		"whisper_shout": false, "ember_ears": false, "creepy_broadcast": false, "mage_disguise": false,
+		"fire_rune": false, "flare": false, "ember_mark": false, "dead_seagull": false, "escape_boat": false,
+		"bucket_brigade": false, "world_event": "off", "lobby_games": false, "parkour_routes": false,
+		"day_night": false, "late_join": false},
+	"Chaos night": {"modifier": "chicken_chaos", "start_time": "dawn", "end_time": "midnight",
+		"world_event": "festival_firework", "launch_height": 1.5, "chicken": 1.5, "fall": 0.5},
+}
+
+## Where the host's own presets live (ConfigFile: one section per preset, keys = setting ids). Tests point it
+## elsewhere so they never touch the player's file.
+static var presets_path := "user://settings_presets.cfg"
 
 ## id -> value for every setting that differs from its default. Missing ids mean the default.
 static var values: Dictionary = {}
@@ -293,6 +319,88 @@ static func apply_cli(text: String) -> PackedStringArray:
 	if not text.is_empty():
 		print("[Game] settings from CLI ", values)
 	return notices
+
+
+## Every preset name: built-ins first (in `BUILTIN_PRESETS` order), then the host's own, sorted.
+static func preset_names() -> PackedStringArray:
+	var out := PackedStringArray(BUILTIN_PRESETS.keys())
+	var own := Array(_preset_file().get_sections())
+	own.sort()
+	for n: String in own:
+		if not out.has(n):
+			out.append(n)
+	return out
+
+
+## True for the read-only presets shipped with the game.
+static func is_builtin_preset(preset: String) -> bool:
+	return BUILTIN_PRESETS.has(preset)
+
+
+## A preset's non-default values ({} when unknown). Ids the game no longer knows are dropped.
+static func preset_values(preset: String) -> Dictionary:
+	var raw := {}
+	if BUILTIN_PRESETS.has(preset):
+		raw = BUILTIN_PRESETS[preset]
+	else:
+		var cf := _preset_file()
+		if cf.has_section(preset):
+			for key in cf.get_section_keys(preset):
+				raw[key] = cf.get_value(preset, key)
+	var out := {}
+	for key in raw:
+		var d := def(StringName(String(key)))
+		if d.is_empty():
+			continue
+		var v: Variant = _coerce(d, raw[key])
+		if v != null and v != default_of(d):
+			out[String(key)] = v
+	return out
+
+
+## Saves `vals` (default: the current values) as the host's own preset. Refuses empty names and built-in names.
+## Saving an existing name replaces it. Returns true when written.
+static func save_preset(preset: String, vals: Dictionary = values) -> bool:
+	preset = preset.strip_edges()
+	if preset.is_empty() or is_builtin_preset(preset):
+		return false
+	var cf := _preset_file()
+	if cf.has_section(preset):
+		cf.erase_section(preset)
+	cf.set_value(preset, "_saved", true) # WHY: an all-default preset would otherwise leave no section behind
+	for key in vals:
+		cf.set_value(preset, String(key), vals[key])
+	var ok := cf.save(presets_path) == OK
+	print("[Game] preset saved '%s' %s" % [preset, "ok" if ok else "FAILED"])
+	return ok
+
+
+## Deletes one of the host's own presets. Built-ins can't be deleted. Returns true when it existed.
+static func delete_preset(preset: String) -> bool:
+	if is_builtin_preset(preset):
+		return false
+	var cf := _preset_file()
+	if not cf.has_section(preset):
+		return false
+	cf.erase_section(preset)
+	return cf.save(presets_path) == OK
+
+
+## NET: server. Replaces every value with the preset's. Returns false when the preset is unknown.
+static func apply_preset(preset: String) -> bool:
+	if not preset_names().has(preset):
+		print("[Game] unknown preset '", preset, "'")
+		return false
+	set_values(preset_values(preset))
+	print("[Game] preset applied '", preset, "'")
+	return true
+
+
+static func _preset_file() -> ConfigFile:
+	var cf := ConfigFile.new()
+	if FileAccess.file_exists(presets_path):
+		cf.load(presets_path)
+	return cf
 
 
 static func _store(d: Dictionary, v: Variant) -> void:

@@ -9,9 +9,16 @@ extends Node
 ##   slide), and owns `Player.is_flopping` (synced by Player/Sync).
 ## - Every peer runs the RagdollRig visuals from those flags.
 ## Public API: `begin_flop(seconds, impulse, voluntary)` (owner), `carry_point(carrier)`, `ragdoll()`,
-## `grab_area` (the "Grab" Interactable), `send_carried_to(peer_id)` (server, late joiners).
+## `grab_area` (the "Grab" Interactable), `send_carried_to(peer_id)` (server, late joiners),
+## `death_ragdoll_on()` (S21b: the dead body is a ragdoll; tests).
+## S21b (I17, setting `death_ragdoll`): every peer turns a dead player's body into a ragdoll, knocked away from
+## the killer, hips pinned just above the capsule's feet; it freezes once settled and blends back on revive/reset.
 
 const HELD_GAP := 0.05 ## TUNE(S17): m between the carrier's capsule and a held player's capsule
+const DEAD_HIPS := 0.14 ## TUNE(S21b): m above the feet the hips of a dead body are pulled to (lying down)
+const DEATH_KICK := 3.0 ## TUNE(S21b): m/s the body is knocked away from the killer
+const DEATH_POP := 1.6 ## TUNE(S21b): m/s upward when the body goes limp
+const DEATH_SETTLE := 3.5 ## TUNE(S21b): s after death before the corpse freezes in place
 
 var _player: Player
 ## The Interactable other players press E on to pick this player up.
@@ -33,6 +40,8 @@ var _saved_layer := 0
 var _saved_mask := 0
 var _last_pos := Vector3.ZERO
 var _seen_velocity := Vector3.ZERO
+var _death_kick := Vector3.ZERO # all peers: velocity added when the dead body goes limp
+var _dead_for := 0.0
 
 
 func _ready() -> void:
@@ -52,6 +61,7 @@ func _ready() -> void:
 	grab_area.prompt_provider = func(_who: Node) -> String:
 		return ("Grab %s (stunned!)" if _player.role == Enums.Role.MAGE else "Grab %s") % _player.display_name
 	_player.add_child.call_deferred(grab_area)
+	_player.died.connect(_on_died)
 
 
 func _tuning() -> FunkyTuning:
@@ -354,6 +364,24 @@ func ragdoll() -> RagdollRig:
 	return _rigs[sk]
 
 
+## True while this dead body is a ragdoll (S21b).
+func death_ragdoll_on() -> bool:
+	return not _player.is_alive and _rig != null and _rig.is_running()
+
+
+# NET: all peers (Health.died fires everywhere). Knock the body away from the killer when it goes limp.
+func _on_died(killer_id: int, _cause: StringName) -> void:
+	_dead_for = 0.0
+	var killer := Players.get_player(killer_id) as Node3D if killer_id > 0 else null
+	var away := Vector3.ZERO
+	if killer and killer != _player:
+		away = _player.global_position - killer.global_position
+		away.y = 0.0
+	if away.length() < 0.01:
+		away = -_player.global_basis.z.rotated(Vector3.UP, randf_range(-0.6, 0.6)) # fall forward-ish
+	_death_kick = away.normalized() * DEATH_KICK + Vector3.UP * DEATH_POP
+
+
 func _physics_process(delta: float) -> void:
 	var moved := _player.global_position - _last_pos
 	_last_pos = _player.global_position
@@ -362,16 +390,22 @@ func _physics_process(delta: float) -> void:
 		_server_check_carry()
 	if _player.fall_immune and _player.is_multiplayer_authority() and _player.is_on_floor() and _player.velocity.y <= 0.0:
 		_player.fall_immune = false
-	var want := _player.is_alive and (_player.is_flopping or _player.carried_by_id != 0)
+	var dead := not _player.is_alive and GameSettings.enabled(&"death_ragdoll")
+	var want := dead or (_player.is_alive and (_player.is_flopping or _player.carried_by_id != 0))
 	if want:
 		var rig := ragdoll()
 		if rig != _rig and _rig != null:
 			_rig.stop()
 		_rig = rig
 		if _rig and not _rig.is_running():
-			_rig.start(_player.velocity if _player.is_multiplayer_authority() else _seen_velocity)
+			var vel := _player.velocity if _player.is_multiplayer_authority() else _seen_velocity
+			_rig.start(vel + (_death_kick if dead else Vector3.ZERO))
 		if _rig:
-			_rig.drive(_player.global_position + Vector3.UP * pelvis_height(), delta)
+			_rig.drive(_player.global_position + Vector3.UP * (DEAD_HIPS if dead else pelvis_height()), delta)
+		if dead:
+			_dead_for += delta
+			if _dead_for >= DEATH_SETTLE and _rig:
+				_rig.settle()
 	elif _rig and _rig.is_running():
 		_rig.drive(_player.global_position + Vector3.UP * pelvis_height(), delta)
 		_rig.stop()

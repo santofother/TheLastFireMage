@@ -135,7 +135,12 @@ func _ready() -> void:
 	_settings_panel = preload("res://game/match/game_settings_panel.gd").new()
 	_settings_panel.changed.connect(_on_settings_changed)
 	_settings_panel.reset_requested.connect(_on_settings_reset)
+	_settings_panel.preset_requested.connect(_on_preset_requested)
 	$UI.add_child(_settings_panel)
+	# S21b (I18): `--settings-preset=Name` first, then `--setting=` on top of it.
+	if NetworkManager.args.has("settings-preset"):
+		GameSettings.apply_preset(String(NetworkManager.args["settings-preset"]))
+		_settings_panel.show_values(GameSettings.values)
 	# S21 (I18): `--setting=id=value[,id=value]`; the server's values reach clients in the broadcast/snapshot.
 	if NetworkManager.args.has("setting"):
 		GameSettings.apply_cli(String(NetworkManager.args["setting"]))
@@ -657,6 +662,14 @@ func _on_settings_reset(tab: String) -> void:
 		else:
 			GameSettings.reset_tab(tab)
 		Net.broadcast(self, &"_rpc_settings", [GameSettings.values])
+
+
+## NET: server (the host's own panel). LOAD on a named preset: replaces every value, tells everyone (S21b, I18).
+func _on_preset_requested(preset: String) -> void:
+	if Net.is_server(self) and phase == Enums.Phase.LOBBY and GameSettings.apply_preset(preset):
+		Net.broadcast(self, &"_rpc_settings", [GameSettings.values])
+		if _settings_panel:
+			_settings_panel.show_notice("Loaded preset '%s'" % preset)
 
 
 func _on_mage_count_changed(value: float) -> void:
