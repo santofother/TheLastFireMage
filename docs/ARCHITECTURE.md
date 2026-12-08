@@ -24,6 +24,8 @@ Paths are relative to `the-last-fire-mage/`.
 | `game/funky/` | funky-physics | `Systems/Funky` + `Player/Funk` + `Player/Abilities/Funky` | `&"funky"` |
 | `game/lobby/`, `tools/lobby/` | funky-physics | `Systems/Lobby` | `&"lobby"` |
 | `game/emote/`, `tools/emote/` | S20 | `Player/Abilities/Emotes` (all roles but spectator) | — |
+| `game/modifiers/` | S21 | `Systems/Modifiers` (right after Match) | `&"modifiers"` |
+| `game/world/` | S21 | `Systems/World` | `&"world"` |
 
 Rules: **nobody but the head engineer edits `main.tscn`, `main.gd`, `project.godot` or `game/common/`.**
 A system changes itself by editing its own root scene (add children, synchronizers, sub-scenes there).
@@ -114,6 +116,26 @@ the whole dict (`_rpc_settings`, also in the late-join snapshot). CLI `--setting
 on/off, option name), applied by the server's MatchManager at startup. The panel (`game/match/game_settings_panel.gd`)
 builds itself from `DEFS` (tabs, search across tabs, Reset tab/all). Every feature adds one toggle (plus its main
 numbers as mults) and reads it where it acts. `contract_test` checks every entry is well formed.
+Round-modifier overlay (S21, I09): `GameSettings.set_overlay({"section.prop": mult})` multiplies live tuning on top of
+the host factors (section = the `--tune=` section passed to `Tuning.load_tuning`, which now calls
+`register(copy, section)`); `{}` undoes it. Only `ModifierManager` sets it.
+
+## Modifiers (S21, I09)
+`ModifierManager` (`Systems/Modifiers`, log `[Modifier]`): setting `modifier` (none · random · an id). The server
+resolves it at ROLE_REVEAL and broadcasts `_rpc_modifier(id)` (late joiners get it too); every peer applies the
+modifier's tuning through the overlay and clears it at LOBBY. API: `active`, `current() -> RoundModifier`,
+`static find(id)`, `static ids()`, signal `modifier_changed(id)`. `RoundModifier` = id, label, blurb, tuning dict.
+Set: chicken_chaos (×5 chickens), fog_night (WorldManager), low_gravity, tiny_mage (smaller, quicker Mage; looks scaled
+here), last_villager_wings (the last-stand villager gets low gravity + higher jump). It connects `phase_changed` in
+`_enter_tree` so its ROLE_REVEAL handler runs before chickens spawn. HUD: `modifier_line()` in the role banner / blind
+screen. `PlayerTuning.gravity_scale` (1.0) multiplies gravity in `Player`.
+
+## World (S21, I19 / I21)
+`WorldManager` (`Systems/World`, log `[World]`), local on every peer: day to night (`day_night`, `start_time`,
+`end_time`; sun, ambient, sky energy, map lights brighten at night; restored in the lobby; `fog_night` wins), wave
+shader + shore foam on the map's `Sea` (`water_waves`, subdivisions per graphics preset), bobbing boat meshes,
+`water_splash` cue, low-poly scenery outside the playable area (not built headless). API: `hour`, `night_amount()`,
+`waves_on()`, `scenery_count()`. `day_night` and the `fog_night` modifier share the `sky` group.
 
 ## Main
 `game/main.tscn`: WorldEnvironment (group `world_environment`) + Sun (group `sun`), `Map` (map scene
@@ -186,7 +208,8 @@ lighting. Marker nodes (Marker3D or any Node3D) in groups: `villager_spawn`, `ma
 `item_spawn`; hiding places are instances of `res://game/interact/hide_spot.tscn` (group `hide_spot`).
 `game/map/test_arena.tscn` is the small test map (stable, for tests); `town.tscn` is the real map: it wraps the
 generated `town_geometry.scn` and adds `SeaFloor` (S21, I19 fix: one collider 5 cm below the recovery shelf under all
-water, so nobody falls through the sea; `map_test` probes a 2 m grid over the town + 20 m). Keep hand-made additions in
+water, so nobody falls through the sea; `map_test` probes a 2 m grid over the town + 20 m), `EdgeWalls` (S21: invisible
+layer-1 walls at x ±56, z -92 / 98, 50 m high) and the `HarborCannon` on the quay. Keep hand-made additions in
 `town.tscn` so regenerating the geometry doesn't lose them.
 
 ## Chicken
@@ -196,6 +219,10 @@ frees them. Synced `carrier_id` and `is_hidden`. They implement **Carryable** (b
 S21 I03: `ChickenCoop` (`game/chicken/chicken_coop.tscn`, group `chicken_coop`, placed in `town.tscn`): a villager carrying a
 chicken locks it in (hidden + invulnerable for the round) for `ScoringTuning.coop_points`. A thrown chicken that reaches
 a living Mage stuns it through `CounterplayManager.request_stun` (source = thrower, `ChickenTuning.throw_stun`).
+S21 I22 chicken hat: Q/RMB while carrying a chicken → `ChickenManager.request_hat(player)` → server
+`Chicken.server_set_hat(on)`; synced `on_head` (dropping/throwing/hiding takes it off). Locally on the Mage's own client,
+a hat-wearer further than `hat_disguise_distance` and slower than `hat_disguise_speed` is drawn as a big chicken
+(`Chicken.disguising`; their `VillagerVisual` hides).
 
 ## Interact
 `Interactable` (Area3D on layer 4, child of any usable object): `prompt`, `kind`, `max_distance`,
@@ -292,6 +319,12 @@ does the villager slap. `RagdollRig` is a SkeletonModifier3D built lazily per vi
 changes looks, the CharacterBody3D stays the source of truth. `PhysicsProp` (group `funky_prop`) is
 simulated on the server, frozen and lerped on clients (`net_xform`, 20 Hz). `Bouncer` and `SlipperyFish`
 are trigger Areas that act on the local owner's player only.
+S21 I16: Jump while carrying a villager → `FunkyManager.request_launch(player)` → server `server_launch(player)` (setting
+`friend_launch`, `launch_up`/`launch_forward`/`launch_cooldown`): a force-release with a big upward impulse (flung
+flop, no fall damage). I20 `HarborCannon` (`game/funky/harbor_cannon.tscn`, group `harbor_cannon`, setting
+`harbor_cannon`): Interactable kind `harbor_cannon`; first villager climbs in (input lock `&"cannon"`, kept in the
+seat), a second fires the way they face (`cannon_pitch_deg`, `cannon_speed`, flop `cannon_flop`), cooldown
+`cannon_cooldown`; mages can't use it. State `loaded_id`, `cooldown_left` via `_rpc_state`.
 
 ## Lobby (docks)
 `LobbyWorld` (`Systems/Lobby`, log `[Lobby]`) is active only in `Phase.LOBBY`: players spawn on the pier

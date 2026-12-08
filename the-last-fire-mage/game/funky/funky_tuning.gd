@@ -41,3 +41,13 @@ extends Tuning
 @export var max_kick := 40.0 ## TUNE: largest impulse the server accepts from one kick
 @export var bowl_speed := 4.5 ## TUNE: m/s a rolling prop needs to knock a villager over
 @export var bowl_flop := 0.9 ## TUNE: s a bowled villager flops
+
+@export_group("Launch and cannon (S21)")
+@export var launch_up := 13.0 ## TUNE: m/s upward when you launch the villager you carry (I16; ~8 m high)
+@export var launch_forward := 3.0 ## TUNE: m/s forward on a friend launch
+@export var launch_cooldown := 2.0 ## TUNE: s between launches by the same carrier
+@export var cannon_speed := 22.0 ## TUNE: m/s muzzle speed of the harbour cannon (I20)
+@export var cannon_pitch_deg := 35.0 ## TUNE: degrees the cannon aims above the gunner's facing
+@export var cannon_cooldown := 30.0 ## TUNE: s before the cannon can be loaded again
+@export var cannon_max_wait := 15.0 ## TUNE: s a loaded villager waits for a gunner before climbing out
+@export var cannon_flop := 0.8 ## TUNE: s the cannonball lies on the floor after landing

@@ -1,8 +1,10 @@
 extends Node
 ## S21 backlog features regression (one host + bots on the town map). Owner: S21. Run by tools/tests/features_test.sh.
 ## Phase 1: awards (I11), power look (I12), last stand (I13), muffle (I06), juice (I17), coop + chicken throw (I03),
-## last words (I26), crown (I27), storm compass (I30). With `--features-off` the runner turns every toggle off
-## and each check expects the feature to do nothing. Later phases add their checks here.
+## last words (I26), crown (I27), storm compass (I30). Phase 2: modifier overlay + low gravity (I09), launch a
+## friend (I16), harbour cannon (I20), day to night (I21), chicken hat (I22), waves (I19), edge walls.
+## With `--features-off` the runner turns every toggle off and each check expects the feature to do nothing.
+## The "on" run also picks `--setting=modifier=low_gravity`. Later phases add their checks here.
 ## NET: host = server; bots are idle (this test drives them).
 
 var _fails := 0
@@ -51,6 +53,7 @@ func _run() -> void:
 	_check(await _until(func() -> bool: return _match.phase == Enums.Phase.HUNT, 600), "round reached HUNT")
 	(GameEvents.system(&"power") as PowerManager).add_power(10000.0, &"test")
 	await _ticks(10)
+	await _phase2()
 	await _phase1()
 	print("[TEST] FEATURES %s (%d failures)" % ["PASSED" if _fails == 0 else "FAILED", _fails])
 	get_tree().quit(0 if _fails == 0 else 1)
@@ -78,6 +81,12 @@ func _units() -> void:
 	VoiceManager.VoiceFx.apply(bus, &"none", 0.0)
 	_check(on and not AudioServer.is_bus_effect_enabled(idx, VoiceManager.VoiceFx.LOWPASS_IDX), "muffle preset low-passes")
 	VoiceManager.VoiceFx.free_bus(bus)
+	var ft := Tuning.load_tuning("res://game/funky/tuning_funky.tres", "funky") as FunkyTuning
+	var base := ft.launch_up
+	GameSettings.set_overlay({"funky.launch_up": 2.0, "nope.x": 3.0})
+	var doubled := is_equal_approx(ft.launch_up, base * 2.0)
+	GameSettings.set_overlay({})
+	_check(doubled and is_equal_approx(ft.launch_up, base), "modifier overlay patches tuning and undoes it")
 
 
 func _phase1() -> void:
@@ -178,6 +187,79 @@ func _phase1() -> void:
 	var titles := scoring.last_awards.map(func(x: Dictionary) -> String: return x["title"])
 	_expect(titles.has("Mage's Favourite Victim") and hud.awards_text().contains("AWARDS"), titles.is_empty(),
 		"awards after the round: %s" % [titles])
+
+
+func _phase2() -> void:
+	var hud := GameEvents.system(&"hud") as Hud
+	var interact := GameEvents.system(&"interact") as InteractManager
+	# I09 modifier (the on run picked low_gravity).
+	var mods := GameEvents.system(&"modifiers") as ModifierManager
+	_expect(mods.active == &"low_gravity" and is_equal_approx(_me.tuning.gravity_scale, 0.45)
+		and hud.modifier_line("").contains("LOW GRAVITY"),
+		mods.active == &"" and is_equal_approx(_me.tuning.gravity_scale, 1.0) and hud.modifier_line("") == "",
+		"round modifier patched tuning + banner (%s, gravity %.2f)" % [mods.active, _me.tuning.gravity_scale])
+	# I21 day to night / I19 waves (headless: shader swap only, no scenery).
+	var world := GameEvents.system(&"world") as WorldManager
+	_expect(world.hour >= 8.4 and world.hour < 22.0, world.hour < 0.0, "time of day runs (%.2f)" % world.hour)
+	_expect(world.waves_on(), not world.waves_on(), "wave shader on the sea")
+	# Edge walls (always on).
+	var q := PhysicsRayQueryParameters3D.create(Vector3(40, 6, 0), Vector3(80, 6, 0), 1)
+	var hit := _me.get_world_3d().direct_space_state.intersect_ray(q)
+	_check(not hit.is_empty() and (hit.collider as Node).name == &"EdgeWalls", "invisible wall at the east edge")
+	# I16 launch a friend.
+	var funky := GameEvents.system(&"funky") as FunkyManager
+	var friend := _bots[1]
+	_me.teleport(Vector3(4, 0.3, 36)) # open sky on the quay (spawns can be under a roof)
+	await _ticks(10)
+	interact.call(&"_begin_carry", _me, friend)
+	await _ticks(3)
+	var hp := friend.health.hp
+	var y0 := friend.global_position.y
+	var launched := funky.server_launch(_me)
+	var peak := y0
+	for i in 90:
+		await _ticks(1)
+		peak = maxf(peak, friend.global_position.y)
+	_expect(launched and peak > y0 + 4.0, not launched and friend.carried_by_id == _me.peer_id,
+		"launch a friend (rose %.1f m)" % (peak - y0))
+	interact.force_release(_me.peer_id)
+	await _until(func() -> bool: return not friend.is_flopping and friend.is_on_floor(), 600)
+	_check(is_equal_approx(friend.health.hp, hp), "launched friend lands without fall damage (%.0f -> %.0f)" % [hp, friend.health.hp])
+	# I20 harbour cannon: a bot climbs in, the host fires.
+	var cannon := get_tree().get_first_node_in_group("harbor_cannon") as HarborCannon
+	var ball := _bots[2]
+	_check(cannon != null, "harbour cannon on the map")
+	if cannon:
+		cannon.call(&"_on_interacted", ball)
+		await _ticks(4)
+		_expect(cannon.loaded_id == ball.peer_id and not ball.can_control(), cannon.loaded_id == 0, "villager climbs into the cannon")
+		_me.rotation.y = 0.0
+		var hp2 := ball.health.hp
+		cannon.call(&"_on_interacted", _me)
+		var start := ball.global_position
+		var far := 0.0
+		for i in 120:
+			await _ticks(1)
+			far = maxf(far, Vector2(ball.global_position.x - start.x, ball.global_position.z - start.z).length())
+		_expect(cannon.loaded_id == 0 and cannon.cooldown_left > 20.0 and far > 12.0, far < 3.0,
+			"cannon fires the villager (%.1f m)" % far)
+		await _until(func() -> bool: return not ball.is_flopping and ball.is_on_floor(), 600)
+		_check(is_equal_approx(ball.health.hp, hp2) and ball.can_control(), "cannonball lands safe and can move")
+	# I22 chicken hat.
+	var mgr := GameEvents.system(&"chickens") as ChickenManager
+	var free := get_tree().get_nodes_in_group("chickens").filter(func(c: Node) -> bool:
+		return c is Chicken and c.health.is_alive and not c.is_hidden and c.carrier_id == 0)
+	if not free.is_empty():
+		var hen := free[0] as Chicken
+		interact.call(&"_begin_carry", _me, hen)
+		await _ticks(2)
+		mgr.request_hat(_me)
+		await _ticks(3)
+		var on_top := absf(hen.global_position.y - (_me.global_position.y + _me.tuning.height)) < 0.25
+		_expect(hen.on_head and on_top, not hen.on_head, "chicken hat on the head")
+		interact.force_release(_me.peer_id)
+		await _ticks(2)
+		_check(not hen.on_head, "dropping the chicken takes the hat off")
 
 
 func _until(cond: Callable, frames: int) -> bool:

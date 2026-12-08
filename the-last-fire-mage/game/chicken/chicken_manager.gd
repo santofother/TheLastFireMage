@@ -37,6 +37,30 @@ func _ready() -> void:
 			spawn_chickens.call_deferred(tuning.count))
 
 
+## I22 (S21). Owner peer: put the chicken `player` carries on its head, or back in its hands.
+func request_hat(player: Node) -> void:
+	if Net.is_server(self):
+		_rpc_hat(player.name)
+	else:
+		_rpc_hat.rpc_id(1, player.name)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_hat(player_name: StringName) -> void:
+	if not Net.is_server(self) or not GameSettings.enabled(&"chicken_hat"):
+		return
+	var player: Node = null
+	for p in Players.all():
+		if p.name == player_name:
+			player = p
+	if player == null or (Net.sender_id(self) != 0 and Net.sender_id(self) != player.get_multiplayer_authority()):
+		return
+	for c in get_chickens():
+		if c.carrier_id == player.peer_id:
+			c.server_set_hat(not c.on_head)
+			return
+
+
 ## NET: server only. Spawns `count` chickens spread over the `chicken_spawn` markers (random jitter).
 ## Optional `zone_radius` > 0 limits markers to those inside that horizontal radius around `zone_center`.
 func spawn_chickens(count: int, zone_center: Vector3 = Vector3.ZERO, zone_radius: float = 0.0) -> void:

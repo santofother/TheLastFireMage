@@ -7,7 +7,8 @@ extends Node
 ## validates distance/state and answers through Player hooks (`flop`, `apply_knockback`) or prop impulses.
 ## Public API: `tuning`, `can_grab(who, target)` (every peer), `static grab_allowed(...)`,
 ## `server_slap(slapper, aim) -> {hit, pos}`, `request_kick(player, prop, impulse)`, `request_hit(player, other, vel)`.
-## S21: signal `slapped(victim_id, slapper_id)` (server, I11 awards); I17 juice: a stunned player goes limp
+## S21: `request_launch(player)` / `server_launch(player)` (I16 launch a friend, setting `friend_launch`);
+## signal `slapped(victim_id, slapper_id)` (server, I11 awards); I17 juice: a stunned player goes limp
 ## (server `flop` for the stun time, setting `juice`).
 
 ## Server: a slap landed on a player (I11 "Most Slapped").
@@ -21,6 +22,7 @@ var tuning: FunkyTuning
 const REACH_SLACK := 1.5 ## m the server adds to reach checks (positions lag between peers)
 
 var _bowled := {} # NET: server. peer_id -> msec of the last prop knock-over
+var _launch_ready := {} # NET: server. carrier peer_id -> seconds (ticks) when it may launch again
 
 
 func _enter_tree() -> void:
@@ -112,6 +114,37 @@ func server_slap(slapper: Player, aim: Vector3) -> Dictionary:
 		prop.push(forward * tuning.slap_prop + Vector3.UP * tuning.slap_prop * 0.4, prop.global_position)
 		return {"hit": true, "pos": prop.global_position + Vector3.UP * 0.3}
 	return {"hit": false, "pos": from + forward * 1.0 + Vector3.UP * 0.8}
+
+
+## I16 (S21). Owner peer: `player` throws the villager it carries straight up (setting `friend_launch`).
+func request_launch(player: Player) -> void:
+	_send(&"_rpc_launch", [player.name])
+
+
+## NET: server. Launches what `player` carries if it's a player; false when not allowed (setting, cooldown, hands).
+func server_launch(player: Player) -> bool:
+	if not GameSettings.enabled(&"friend_launch") or not player.can_control() or player.role != Enums.Role.VILLAGER:
+		return false
+	var interact := GameEvents.system(&"interact") as InteractManager
+	if interact == null or interact.carried_kind(player.peer_id) != &"player":
+		return false
+	var now := Time.get_ticks_msec() / 1000.0
+	if now < float(_launch_ready.get(player.peer_id, 0.0)):
+		return false
+	_launch_ready[player.peer_id] = now + tuning.launch_cooldown
+	var fwd := -player.global_basis.z
+	fwd.y = 0.0
+	fwd = fwd.normalized() if fwd.length() > 0.01 else Vector3.FORWARD
+	interact.force_release(player.peer_id, fwd * tuning.launch_forward + Vector3.UP * tuning.launch_up)
+	print("[Funky] %s launched a friend" % player.name)
+	return true
+
+
+@rpc("any_peer", "call_local", "reliable")
+func _rpc_launch(player_name: StringName) -> void:
+	var player := _authorized_player(player_name)
+	if player:
+		server_launch(player)
 
 
 ## Owner peer: `player` ran (or flew) into `prop`. The server applies a clamped impulse.

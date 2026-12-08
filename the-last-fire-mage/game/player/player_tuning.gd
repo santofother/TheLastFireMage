@@ -109,6 +109,9 @@ extends Tuning
 ## FIX(S14, Codex): TUNE: Half damage for one-story drops through this height. Town roofs are 3.6 m.
 @export var one_story_drop_max := 4.0
 
+## TUNE(S21): Gravity multiplier (round modifiers: low gravity, last villager wings).
+@export var gravity_scale := 1.0
+
 ## TUNE: Multiplier on every fall damage value below.
 @export var fall_damage_scale := 4.5
 

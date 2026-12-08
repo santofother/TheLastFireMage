@@ -386,6 +386,11 @@ def recipes():
         "coop_lock": lambda r: mix(burst(0.12, r, 2500.0), gain(chime([880.0], 0.4), 0.6)),
         "chicken_bonk": lambda r: mix(gain(burst(0.2, r, 700.0), 0.9), [math.sin(TAU * (1100 + 600 * math.sin(TAU * 20 * i / SR)) * i / SR)
                                       * env_ad(i, n(.3), .005, 1.5) * 0.5 for i in range(n(0.3))]),
+        # S21 phase 2
+        "cannon_boom": lambda r: mix(gain(lowpass(burst(1.4, r, 900.0, 0.002, 2.0), 180.0), 3.0),
+                                     gain(burst(0.25, r, 4000.0, 0.001, 4.0), 0.6)),
+        "water_splash": lambda r: mix(gain(sweep_noise(0.7, r, 3500.0, 600.0, 0.005, 2.0), 0.9),
+                                      gain(lowpass(burst(0.35, r, 500.0, 0.003, 2.5), 300.0), 1.2)),
     }
 
 

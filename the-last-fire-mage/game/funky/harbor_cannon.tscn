@@ -1,0 +1,78 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://game/funky/harbor_cannon.gd" id="1"]
+[ext_resource type="Script" path="res://game/interact/interactable.gd" id="2"]
+
+[sub_resource type="StandardMaterial3D" id="iron"]
+albedo_color = Color(0.16, 0.16, 0.18, 1)
+metallic = 0.7
+roughness = 0.45
+
+[sub_resource type="StandardMaterial3D" id="wood"]
+albedo_color = Color(0.42, 0.28, 0.16, 1)
+
+[sub_resource type="CylinderMesh" id="tube"]
+material = SubResource("iron")
+top_radius = 0.32
+bottom_radius = 0.4
+height = 2.0
+radial_segments = 12
+
+[sub_resource type="BoxMesh" id="carriage"]
+material = SubResource("wood")
+size = Vector3(1.1, 0.55, 1.7)
+
+[sub_resource type="CylinderMesh" id="wheel"]
+material = SubResource("wood")
+top_radius = 0.38
+bottom_radius = 0.38
+height = 0.12
+radial_segments = 10
+
+[sub_resource type="BoxShape3D" id="body_shape"]
+size = Vector3(1.1, 0.8, 1.7)
+
+[sub_resource type="SphereShape3D" id="zone"]
+radius = 1.8
+
+[node name="HarborCannon" type="Node3D" groups=["harbor_cannon"]]
+script = ExtResource("1")
+
+[node name="Body" type="StaticBody3D" parent="."]
+collision_layer = 256
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Body"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.4, 0)
+shape = SubResource("body_shape")
+
+[node name="Carriage" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.45, 0)
+mesh = SubResource("carriage")
+
+[node name="WheelL" type="MeshInstance3D" parent="."]
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, -0.62, 0.38, 0.4)
+mesh = SubResource("wheel")
+
+[node name="WheelR" type="MeshInstance3D" parent="."]
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, 0.62, 0.38, 0.4)
+mesh = SubResource("wheel")
+
+[node name="Barrel" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.95, 0)
+
+[node name="Tube" type="MeshInstance3D" parent="Barrel"]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, -0.5)
+mesh = SubResource("tube")
+
+[node name="Interactable" type="Area3D" parent="."]
+collision_layer = 8
+collision_mask = 0
+monitoring = false
+script = ExtResource("2")
+prompt = "Climb into the cannon"
+kind = &"harbor_cannon"
+
+[node name="Zone" type="CollisionShape3D" parent="Interactable"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.6, 0)
+shape = SubResource("zone")

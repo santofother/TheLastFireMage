@@ -72,3 +72,5 @@ the file is dropped in). Status: `placeholder`, `library`, `needs AI`, `final`.
 | `last_stand` | I13: one villager left (stinger) | everyone (2D) | SFX | no | placeholder (synth) | placeholder |
 | `coop_lock` | I03: a chicken is locked in the coop | in range (3D, 20 m) | SFX | no | placeholder (synth) | placeholder |
 | `chicken_bonk` | I03: a thrown chicken hits the Mage | in range (3D, 25 m) | SFX | no | placeholder (synth) | placeholder |
+| `cannon_boom` | I20: the harbour cannon fires | in range (3D, 60 m) | SFX | no | placeholder (synth) | placeholder |
+| `water_splash` | I19: a player drops into the sea | in range (3D, 25 m) | SFX | no | placeholder (synth) | placeholder |

@@ -596,7 +596,7 @@ func _physics_step(delta: float) -> void:
 		_fall_peak_y = global_position.y
 	else:
 		_fall_peak_y = maxf(_fall_peak_y, global_position.y)
-		velocity += get_gravity() * delta
+		velocity += get_gravity() * tuning.gravity_scale * delta # S21: round modifiers scale gravity
 
 	_update_crouch(grounded)
 	_update_stance()

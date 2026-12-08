@@ -16,6 +16,8 @@
 [ext_resource type="PackedScene" path="res://game/audio/audio_director.tscn" id="14_audio"]
 [ext_resource type="Script" path="res://game/funky/funky_manager.gd" id="15_funky"]
 [ext_resource type="Script" path="res://game/lobby/lobby_world.gd" id="16_lobby"]
+[ext_resource type="Script" path="res://game/modifiers/modifier_manager.gd" id="17_modifiers"]
+[ext_resource type="Script" path="res://game/world/world_manager.gd" id="18_world"]
 
 [sub_resource type="ProceduralSkyMaterial" id="sky_mat"]
 
@@ -48,6 +50,9 @@ spawn_path = NodePath("../Players")
 
 [node name="Match" parent="Systems" unique_id=1412597406 instance=ExtResource("3_match")]
 
+[node name="Modifiers" type="Node" parent="Systems"]
+script = ExtResource("17_modifiers")
+
 [node name="Chickens" parent="Systems" unique_id=1661932056 instance=ExtResource("4_chickens")]
 
 [node name="Interact" parent="Systems" unique_id=997931207 instance=ExtResource("6_interact")]
@@ -68,6 +73,9 @@ script = ExtResource("15_funky")
 
 [node name="Lobby" type="Node3D" parent="Systems"]
 script = ExtResource("16_lobby")
+
+[node name="World" type="Node3D" parent="Systems"]
+script = ExtResource("18_world")
 
 [node name="Audio" parent="Systems" unique_id=1687660285 instance=ExtResource("14_audio")]
 

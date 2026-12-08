@@ -12,6 +12,7 @@ extends CharacterBody3D
 ## Death: Health.died -> GameEvents.chicken_killed(killer_id, pos) on all peers; server frees the node
 ## shortly after (so the death RPC reaches clients before the spawner despawns it).
 ## Public API: `carrier_id`, `is_hidden`, `state`, `tuning`, `health`, signal `clucked(scared)`.
+## S21: `on_head` (I22 chicken hat, synced), `disguising` (local), `server_set_hat(on)`.
 
 enum State { IDLE, WANDER, FLEE, AIR, CARRIED, HIDDEN }
 
@@ -26,6 +27,10 @@ const KILL_Y := -20.0
 ## carrier's `carry_socket`.
 var carrier_id := 0
 ## True while inside a hide spot. Synced.
+## I22 (S21): the carrier wears this chicken as a hat. Synced ($Sync). Server sets it via `server_set_hat()`.
+var on_head := false
+## Local: the Mage's own client draws the hat-wearer as a chicken (far away and slow). See `_update_disguise`.
+var disguising := false
 var _thrown_by := 0 # NET: server. Thrower's peer id while flying from a throw (I03), else 0.
 var is_hidden := false:
 	set(v):
@@ -80,6 +85,8 @@ func _physics_process(delta: float) -> void:
 	if carrier_id != 0:
 		_follow_carrier()
 		return
+	if disguising:
+		_end_disguise()
 	if not Net.is_server(self) or not health.is_alive or is_hidden:
 		return
 	_simulate(delta)
@@ -262,9 +269,54 @@ func _follow_carrier() -> void:
 	var carrier := Players.get_player(carrier_id) as Node3D
 	if carrier == null:
 		return
+	_update_disguise(carrier)
+	if on_head:
+		# I22: sits on the carrier's head; on the Mage's screen (disguised) it walks at their feet instead.
+		var t: Variant = carrier.get(&"tuning")
+		var h: float = t.height if t else 1.0
+		var y := 0.0 if disguising else h + 0.02
+		global_transform = Transform3D(Basis(Vector3.UP, carrier.global_rotation.y), carrier.global_position + Vector3.UP * y)
+		velocity = Vector3.ZERO
+		return
 	var socket := carrier.get(&"carry_socket") as Node3D
 	global_transform = socket.global_transform if socket else carrier.global_transform
 	velocity = Vector3.ZERO
+
+
+## I22, local on every peer: on the Mage's own screen a hat-wearer who is far (`hat_disguise_distance`) and slow
+## (`hat_disguise_speed`) is drawn as a big chicken: their villager model hides, the chicken drops to their feet.
+func _update_disguise(carrier: Node3D) -> void:
+	var want := false
+	if on_head:
+		var me := Players.local_player() as Node3D
+		if me and me != carrier and me.get(&"role") == Enums.Role.MAGE:
+			var flat := Vector3(carrier.velocity.x, 0.0, carrier.velocity.z) if carrier is CharacterBody3D else Vector3.ZERO
+			want = me.global_position.distance_to(carrier.global_position) > tuning.hat_disguise_distance \
+				and flat.length() < tuning.hat_disguise_speed
+	if want == disguising:
+		return
+	disguising = want
+	body.scale = Vector3.ONE * (tuning.hat_disguise_scale if want else 1.0)
+	var visual := carrier.get_node_or_null(^"VillagerVisual") as Node3D
+	if visual:
+		visual.visible = not want
+
+
+func _end_disguise() -> void:
+	disguising = false
+	body.scale = Vector3.ONE
+	for p in Players.all():
+		var visual := p.get_node_or_null(^"VillagerVisual") as Node3D
+		if visual and p.get(&"role") != Enums.Role.MAGE:
+			visual.visible = true
+
+
+## NET: server only. Hat on/off for the chicken `carrier_id` holds (I22). Plain drop/throw/hide take it off.
+func server_set_hat(on: bool) -> void:
+	if carrier_id == 0:
+		return
+	on_head = on
+	print("[Chicken] %s %s %d's head" % [name, "on" if on else "off", carrier_id])
 
 
 func _update_cluck(delta: float) -> void:
@@ -379,6 +431,7 @@ func carry_speed_multiplier() -> float:
 func on_picked_up(carrier: Node3D) -> void:
 	carrier_id = int(carrier.get(&"peer_id"))
 	is_hidden = false
+	on_head = false
 	state = State.CARRIED
 	velocity = Vector3.ZERO
 	_set_collision(false)
@@ -390,6 +443,7 @@ func on_dropped(pos: Vector3, impulse: Vector3) -> void:
 	# I03 (S21): a thrown chicken remembers its thrower until it lands; hitting a Mage stuns it.
 	_thrown_by = carrier_id if impulse.length() > 2.0 else 0
 	carrier_id = 0
+	on_head = false
 	is_hidden = false
 	global_position = pos
 	velocity = impulse
@@ -401,6 +455,7 @@ func on_dropped(pos: Vector3, impulse: Vector3) -> void:
 ## Carryable, NET: server only. Parks the chicken (invisible, no collision) at the spot.
 func on_hidden(spot: Node3D) -> void:
 	carrier_id = 0
+	on_head = false
 	global_position = spot.global_position
 	velocity = Vector3.ZERO
 	state = State.HIDDEN

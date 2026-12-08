@@ -37,7 +37,7 @@ session: reason) · DONE (on main, date) · BLOCKED (reason)
 | S20 | Emotes + emote wheel (hold B) | 4 | DONE (2026-12-07) | s20-emotes |
 | P1 | Playtest 1 (user + friends) | — | DONE (2026-12-07) | notes in `docs/sessions/S17-triage.md` |
 | S17 | Playtest triage + next plan | — | DONE (2026-12-07) | s17-plan; P1 fixes + S21–S23 cards |
-| S21 | Whole ideas backlog in one session (I01–I30, parkour v2) | 4 | IN PROGRESS (phase 1 on main) | s21-backlog; lands per phase |
+| S21 | Whole ideas backlog in one session (I01–I30, parkour v2) | 4 | IN PROGRESS (phase 2 on main) | s21-backlog; lands per phase |
 | S22 | Art pipeline (concept art, style sheet, house kit, VFX) | 5 | TODO | step 1 (ChatGPT concept art) can start any time; rest after S21 |
 | S23 | Release prep (Steam app id, store page, signing) | 6 | TODO | after S21; needs the user's accounts |
 

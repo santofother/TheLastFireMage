@@ -5,6 +5,7 @@ extends Node3D
 ## keeps F for Fire Wave, so its slap is off. Flop (X) lives in PlayerFunk, because it works while held.
 ## NET: owner reads `player.input.ability_2_pressed` and asks the server; the server picks the target,
 ## applies the shove through Player hooks (FunkyManager.server_slap) and broadcasts the swing to everyone.
+## S21: also reads Jump (launch a carried villager, I16) and Q/RMB (chicken hat, I22) while carrying.
 ## Public API: `cooldown_left() -> float` (owner/server), signal `slapped(hit: bool)` on every peer.
 
 ## Every peer: this player swung (hit = something got slapped).
@@ -27,6 +28,7 @@ func _physics_process(delta: float) -> void:
 	_cooldown = maxf(0.0, _cooldown - delta)
 	if _player == null or not _player.is_multiplayer_authority() or _player.role == Enums.Role.MAGE:
 		return
+	_extra_inputs() # FIX(S21, Claude): I16 launch + I22 chicken hat ride on the carrier's own keys
 	if _player.input.ability_2_pressed and _player.can_control() and _cooldown <= 0.0:
 		var interact := GameEvents.system(&"interact") as InteractManager
 		if interact and interact.carried_kind(_player.peer_id) != &"":
@@ -37,6 +39,20 @@ func _physics_process(delta: float) -> void:
 			_rpc_slap(aim)
 		else:
 			_rpc_slap.rpc_id(1, aim)
+
+
+## S21: Jump while carrying a villager = launch them (I16). Q/RMB while carrying a chicken = hat on (I22).
+func _extra_inputs() -> void:
+	if not _player.can_control():
+		return
+	var interact := GameEvents.system(&"interact") as InteractManager
+	var kind := interact.carried_kind(_player.peer_id) if interact else &""
+	if kind == &"player" and _player.input.jump_pressed and GameSettings.enabled(&"friend_launch"):
+		(GameEvents.system(&"funky") as FunkyManager).request_launch(_player)
+	elif kind == &"chicken" and _player.input.ability_1_pressed and GameSettings.enabled(&"chicken_hat"):
+		var chickens := GameEvents.system(&"chickens") as ChickenManager
+		if chickens:
+			chickens.request_hat(_player)
 
 
 func _funky_tuning() -> FunkyTuning:

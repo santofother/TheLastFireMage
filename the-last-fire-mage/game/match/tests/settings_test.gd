@@ -35,7 +35,8 @@ func _host() -> void:
 	_check(not GameSettings.enabled(&"storm_on"), "CLI turned the storm off on the host")
 	_check(is_equal_approx(GameSettings.factor(&"speed"), 1.5), "CLI '150%' set the speed factor")
 	_check(GameSettings.enabled(&"made_up_id"), "unknown ids count as on")
-	# Group rules with test-only defs (the real sky/dead_view members arrive with their phases).
+	# Group rules with test-only defs (real sky/dead_view members are hidden meanwhile).
+	GameSettings._test_only = true
 	GameSettings._test_defs = [
 		{"id": "t_a", "label": "Test A", "tab": "Debug", "kind": "toggle", "group": "sky"},
 		{"id": "t_b", "label": "Test B", "tab": "Debug", "kind": "toggle", "default": false, "group": "sky"},
@@ -57,8 +58,9 @@ func _host() -> void:
 		"at_least_one group keeps the last member on")
 	GameSettings.reset_tab("Debug")
 	_check(GameSettings.enabled(&"t_a") and GameSettings.choice(&"t_e") == &"none", "RESET TAB restores defaults")
-	_check(not GameSettings.enabled(&"storm_on"), "RESET TAB left other tabs alone")
 	GameSettings._test_defs = []
+	GameSettings._test_only = false
+	_check(not GameSettings.enabled(&"storm_on"), "RESET TAB left other tabs alone")
 	# Panel: tabs and search.
 	var panel = _match.get(&"_settings_panel")
 	panel.select_tab("Villagers")

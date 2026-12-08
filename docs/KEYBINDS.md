@@ -15,6 +15,9 @@ Bindings from `the-last-fire-mage/project.godot`. Movement features below requir
 | Primary action | Left mouse button |
 | Ability 1 | Right mouse button or Q |
 | Ability 2 | F |
+| Launch a friend (S21) | Space while carrying a villager |
+| Chicken hat (S21) | Right mouse button or Q while carrying a chicken (again to take it off) |
+| Harbour cannon (S21) | E on the cannon to climb in; a second villager presses E to fire it where they face |
 | Push to talk | V |
 | Scoreboard | Tab |
 | Debug overlay | F3 |

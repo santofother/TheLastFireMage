@@ -143,6 +143,8 @@
 [ext_resource type="AudioStream" path="res://assets/audio/placeholder/last_stand.wav" id="a140"]
 [ext_resource type="AudioStream" path="res://assets/audio/placeholder/coop_lock.wav" id="a141"]
 [ext_resource type="AudioStream" path="res://assets/audio/placeholder/chicken_bonk.wav" id="a142"]
+[ext_resource type="AudioStream" path="res://assets/audio/placeholder/cannon_boom.wav" id="a143"]
+[ext_resource type="AudioStream" path="res://assets/audio/placeholder/water_splash.wav" id="a144"]
 
 [sub_resource type="AudioStreamRandomizer" id="rand_step_villager"]
 random_pitch = 1.12
@@ -542,7 +544,9 @@ streams = {
 &"mage_power_hum": ExtResource("a139"),
 &"last_stand": ExtResource("a140"),
 &"coop_lock": ExtResource("a141"),
-&"chicken_bonk": ExtResource("a142")
+&"chicken_bonk": ExtResource("a142"),
+&"cannon_boom": ExtResource("a143"),
+&"water_splash": ExtResource("a144")
 }
 loops = PackedStringArray("ignite_loop", "mage_aura_loop", "dread_drone", "dread_heartbeat", "dread_strings", "dread_chase", "hunter_bed", "ghost_bed", "music_cheer", "music_dark", "music_drone", "storm_roar_loop", "storm_crackle_loop", "storm_wind_loop", "amb_ocean_loop", "amb_town_loop", "flame_crackle_loop", "mage_power_hum")
-placeholder_cues = PackedStringArray("mage_aura_loop", "dread_drone", "dread_strings", "dread_chase", "dread_spotted", "hunter_bed", "ghost_bed", "music_dark", "music_drone", "stinger_round_start", "stinger_victory", "stinger_defeat", "storm_roar_loop", "storm_stage_sweep", "storm_damage_tick", "amb_ocean_loop", "amb_town_loop", "mage_power_hum", "last_stand", "coop_lock", "chicken_bonk")
+placeholder_cues = PackedStringArray("mage_aura_loop", "dread_drone", "dread_strings", "dread_chase", "dread_spotted", "hunter_bed", "ghost_bed", "music_dark", "music_drone", "stinger_round_start", "stinger_victory", "stinger_defeat", "storm_roar_loop", "storm_stage_sweep", "storm_damage_tick", "amb_ocean_loop", "amb_town_loop", "mage_power_hum", "last_stand", "coop_lock", "chicken_bonk", "cannon_boom", "water_splash")

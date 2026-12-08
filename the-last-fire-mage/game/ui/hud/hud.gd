@@ -410,7 +410,8 @@ func _refresh() -> void:
 	_labels.Reveal.text = _role_banner()
 	_labels.Reveal.modulate.a = clampf(_banner_left, 0.0, 1.0)
 	_blind.visible = _role == Enums.Role.MAGE and _phase in [Enums.Phase.ROLE_REVEAL, Enums.Phase.HEAD_START]
-	_labels.Blind.text = "YOU ARE THE MAGE · BLINDED\nVillagers are hiding. Hunt begins in %d s" % seconds if _blind.visible else ""
+	_labels.Blind.text = ("YOU ARE THE MAGE · BLINDED\nVillagers are hiding. Hunt begins in %d s" % seconds) + modifier_line("\n") \
+		if _blind.visible else ""
 	var health := _local.get_node_or_null("Health") as Health if is_instance_valid(_local) else null
 	_health_meter.visible = health != null
 	_labels.Health.visible = health != null
@@ -481,7 +482,14 @@ func _role_banner() -> String:
 		_last_stand_seen = 0
 	if _banner_left <= 0 or _role != Enums.Role.VILLAGER:
 		return ""
-	return "YOU ARE A VILLAGER · HIDE BEFORE THE MAGE WAKES"
+	return "YOU ARE A VILLAGER · HIDE BEFORE THE MAGE WAKES" + modifier_line("\n")
+
+
+## I09 (S21): "<sep>MODIFIER: NAME · blurb" for this round's modifier, or "" when there is none.
+func modifier_line(sep: String) -> String:
+	var mods := GameEvents.system(&"modifiers") as ModifierManager
+	var m := mods.current() if mods else null
+	return "%sMODIFIER: %s · %s" % [sep, m.label.to_upper(), m.blurb] if m else ""
 
 
 ## Short display names of the inputs bound to an action, e.g. "RMB/Q".

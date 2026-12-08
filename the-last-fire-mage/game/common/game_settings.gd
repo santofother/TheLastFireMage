@@ -63,6 +63,24 @@ const DEFS: Array[Dictionary] = [
 		"help": "I26: for 3 s after you die, everyone hears you at any distance."},
 	{"id": "storm_compass", "label": "Storm compass", "tab": "Firestorm", "kind": "toggle",
 		"help": "I30: outside the next ring, an arrow points to safety with the time until the fire reaches you."},
+	# Phase 2 features (S21)
+	{"id": "modifier", "label": "Round modifier", "tab": "Modifiers", "kind": "choice", "options": ["none", "random",
+		"chicken_chaos", "fog_night", "low_gravity", "tiny_mage", "last_villager_wings"], "group": "sky",
+		"group_options": ["fog_night"], "help": "I09: one twist per round, named in the round-start banner."},
+	{"id": "friend_launch", "label": "Launch a friend", "tab": "Villagers", "kind": "toggle",
+		"help": "I16: carrying a villager, press jump to throw them high (they flop and land safe)."},
+	{"id": "launch_height", "label": "Launch height", "tab": "Villagers", "kind": "mult",
+		"targets": [["FunkyTuning", "launch_up"], ["FunkyTuning", "cannon_speed"]]},
+	{"id": "chicken_hat", "label": "Chicken hat", "tab": "Villagers", "kind": "toggle",
+		"help": "I22: Q/RMB with a chicken puts it on your head; from far away the Mage sees a chicken."},
+	{"id": "harbor_cannon", "label": "Harbour cannon", "tab": "World", "kind": "toggle",
+		"help": "I20: one villager climbs in, another fires them across town. Mages can't use it."},
+	{"id": "day_night", "label": "Day turns to night", "tab": "World", "kind": "toggle", "group": "sky",
+		"help": "I21: the sun sets over the round and lanterns light up."},
+	{"id": "start_time", "label": "Round starts at", "tab": "World", "kind": "choice", "options": ["morning", "dawn", "noon"]},
+	{"id": "end_time", "label": "Round ends at", "tab": "World", "kind": "choice", "options": ["night", "dusk", "midnight"]},
+	{"id": "water_waves", "label": "Waves and scenery", "tab": "World", "kind": "toggle",
+		"help": "I19: moving sea with shore foam, bobbing boats, land and ships beyond the town. Detail follows graphics quality."},
 	# Firestorm
 	{"id": "storm_on", "label": "Firestorm runs", "tab": "Firestorm", "kind": "toggle",
 		"help": "Off: no rings, no storm damage, no mage power drain (for testing)."},
@@ -73,13 +91,18 @@ const DEFS: Array[Dictionary] = [
 
 ## id -> value for every setting that differs from its default. Missing ids mean the default.
 static var values: Dictionary = {}
-static var _live: Array[Dictionary] = [] # {res, base: {prop: value}}
+static var _live: Array[Dictionary] = [] # {res, base: {prop: value}, section}
+## Round-modifier multipliers {"section.prop": mult}, set with `set_overlay()`. All peers.
+static var overlay: Dictionary = {}
 ## Test-only extra definitions (settings_test adds a fake group here). Empty in the game.
 static var _test_defs: Array[Dictionary] = []
+static var _test_only := false # tests: hide the real DEFS (group rules against test-only members)
 
 
 ## Every definition (DEFS plus test-only ones).
 static func all_defs() -> Array[Dictionary]:
+	if _test_only:
+		return _test_defs
 	if _test_defs.is_empty():
 		return DEFS
 	var out: Array[Dictionary] = DEFS.duplicate()
@@ -136,18 +159,24 @@ static func choice(id: StringName) -> StringName:
 
 
 ## Registers a freshly loaded tuning copy and applies the current factors to it.
-static func register(res: Tuning) -> void:
+static func register(res: Tuning, section := "") -> void:
 	var cls := _cls(res)
 	var base := {}
 	for d in all_defs():
 		for t in d.get("targets", []):
 			if t[0] == cls and t[1] in res:
 				base[t[1]] = res.get(t[1])
-	if base.is_empty():
-		return
 	_prune()
-	_live.append({"res": res, "base": base})
+	# WHY: every copy is kept (even with no settings targets) so a round modifier's overlay can reach it.
+	_live.append({"res": res, "base": base, "section": section})
 	_apply_one(_live[-1])
+
+
+## Round-modifier multipliers on top of the host settings: {"section.prop": mult} (e.g. {"chicken.count": 5.0}).
+## Replaces the previous overlay and re-applies every live tuning; `{}` undoes it. All peers (I09).
+static func set_overlay(d: Dictionary) -> void:
+	overlay = d.duplicate()
+	_reapply()
 
 
 ## Replaces every value (e.g. from the host) and re-applies the factors to every live tuning. All peers.
@@ -281,6 +310,15 @@ static func _reapply() -> void:
 static func _apply_one(e: Dictionary) -> void:
 	var res: Tuning = e["res"]
 	var cls := _cls(res)
+	var section := String(e.get("section", ""))
+	var base: Dictionary = e["base"]
+	var mult := {}
+	for key: String in overlay:
+		var parts := key.split(".", true, 1)
+		if parts.size() == 2 and parts[0] == section and parts[1] in res:
+			if not base.has(parts[1]):
+				base[parts[1]] = res.get(parts[1]) # first time a modifier touches it: remember the base
+			mult[parts[1]] = float(overlay[key])
 	for d in all_defs():
 		if not d.has("targets"):
 			continue
@@ -288,8 +326,13 @@ static func _apply_one(e: Dictionary) -> void:
 		if bool(d.get("area", false)):
 			f = f * f
 		for t in d["targets"]:
-			if t[0] == cls and e["base"].has(t[1]):
-				res.set(t[1], type_convert(float(e["base"][t[1]]) * f, typeof(e["base"][t[1]])))
+			if t[0] == cls and base.has(t[1]):
+				mult[t[1]] = float(mult.get(t[1], 1.0)) * f
+	for prop: String in base:
+		var v: Variant = base[prop]
+		if typeof(v) == TYPE_BOOL:
+			continue
+		res.set(prop, type_convert(float(v) * float(mult.get(prop, 1.0)), typeof(v)))
 
 
 static func _cls(res: Tuning) -> String:

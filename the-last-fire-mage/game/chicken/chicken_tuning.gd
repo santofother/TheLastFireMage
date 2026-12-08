@@ -26,3 +26,11 @@ extends Tuning
 @export var throw_stun := 1.2 # TUNE
 @export var respawn_time := 0.0 ## TUNE: s, 0 = no respawn; >0 = a dead chicken is replaced after this
 @export var debug_beacons := true ## TUNE: tall pink pillar + "CHICKEN" label (seen through walls) on every chicken. Debug; turn off for real playtests
+
+## TUNE(S21): I22 chicken hat. The Mage sees a hat-wearer as a chicken beyond this distance (m)...
+@export var hat_disguise_distance := 15.0
+## TUNE(S21): ...while they move slower than this (m/s; walking is 4).
+@export var hat_disguise_speed := 2.5
+## TUNE(S21): size of the "chicken" the Mage sees in a disguised villager's place.
+@export var hat_disguise_scale := 1.6
+

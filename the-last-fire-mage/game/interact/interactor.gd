@@ -106,9 +106,15 @@ func _refresh_prompt() -> void:
 		var target := find_target()
 		if target:
 			parts.append(("Hold E · %s" if target.hold_time > 0.0 else "E · %s") % target.prompt_for(_player))
-		if _manager().carried_kind(_player.peer_id) != &"":
+		var kind := _manager().carried_kind(_player.peer_id)
+		if kind != &"":
 			parts.append("G · Drop")
 			parts.append("LMB · Throw")
+		# S21: launch a friend (I16) and chicken hat (I22) prompts.
+		if kind == &"player" and GameSettings.enabled(&"friend_launch"):
+			parts.append("Space · Launch")
+		elif kind == &"chicken" and GameSettings.enabled(&"chicken_hat"):
+			parts.append("Q · Hat")
 	var text := "   ".join(parts)
 	if text != _prompt:
 		_prompt = text

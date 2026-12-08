@@ -1,10 +1,17 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=8 format=3]
 
 [ext_resource type="PackedScene" path="res://game/map/town_geometry.scn" id="1_geometry"]
 [ext_resource type="PackedScene" path="res://game/chicken/chicken_coop.tscn" id="2_coop"]
+[ext_resource type="PackedScene" path="res://game/funky/harbor_cannon.tscn" id="3_cannon"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_seafloor"]
 size = Vector3(320, 0.7, 340)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_edge_x"]
+size = Vector3(1, 60, 200)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_edge_z"]
+size = Vector3(114, 60, 1)
 
 [node name="Town" instance=ExtResource("1_geometry")]
 
@@ -17,3 +24,26 @@ shape = SubResource("BoxShape3D_seafloor")
 
 [node name="ChickenCoop" parent="." instance=ExtResource("2_coop")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 18, 0, 34.5)
+
+[node name="HarborCannon" parent="." instance=ExtResource("3_cannon")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8, 0, 38.5)
+
+[node name="EdgeWalls" type="StaticBody3D" parent="."]
+collision_mask = 0
+
+[node name="West" type="CollisionShape3D" parent="EdgeWalls"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -56.5, 20, 3)
+shape = SubResource("BoxShape3D_edge_x")
+
+[node name="East" type="CollisionShape3D" parent="EdgeWalls"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 56.5, 20, 3)
+shape = SubResource("BoxShape3D_edge_x")
+
+[node name="North" type="CollisionShape3D" parent="EdgeWalls"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 20, -92.5)
+shape = SubResource("BoxShape3D_edge_z")
+
+[node name="South" type="CollisionShape3D" parent="EdgeWalls"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 20, 98.5)
+shape = SubResource("BoxShape3D_edge_z")
+
