@@ -49,6 +49,10 @@ func _generate() -> void:
 		mat.albedo_color = Color(rgb[0], rgb[1], rgb[2])
 		mat.roughness = 1.0
 		_materials[key] = mat
+		# S22: the textured style material for this key (tools/art/build_materials.gd) replaces the flat colour.
+		var art := "res://game/art/town/%s.tres" % key
+		if ResourceLoader.exists(art):
+			_materials[key] = load(art)
 	_cobble(_materials.paving)
 	_region = NavigationRegion3D.new()
 	_region.name = "ChickenNavigation"
@@ -73,6 +77,9 @@ func _generate() -> void:
 		await physics_frame
 	# Furniture checks clearance against the finished collision, so it runs after the walls settle.
 	load("res://../tools/map/furnish.gd").new().run(self)
+	# S22: collision-free facade dressing (banners, lanterns, laundry lines, bougainvillea). Same checks as furnish.
+	if FileAccess.file_exists("res://../tools/art/dress_town.gd"):
+		load("res://../tools/art/dress_town.gd").new().run(self)
 	for i in 3:
 		await physics_frame
 	var nav := NavigationMesh.new()
@@ -98,7 +105,9 @@ func _generate() -> void:
 	if result == OK:
 		# A compact native scene avoids parsing several megabytes of mesh arrays during LAN join.
 		result = ResourceSaver.save(scene, "res://game/map/town_geometry.scn", ResourceSaver.FLAG_COMPRESS)
-	if result == OK:
+	# FIX(S22, Claude): town.tscn now holds hand-placed nodes (sea floor, coop, cannon, edge walls, wells, parkour),
+	# so only write the bare entry scene when it is missing. Regenerating used to wipe them.
+	if result == OK and not FileAccess.file_exists("res://game/map/town.tscn"):
 		var entry := FileAccess.open("res://game/map/town.tscn", FileAccess.WRITE)
 		if entry == null:
 			result = FileAccess.get_open_error()

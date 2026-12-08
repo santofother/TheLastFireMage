@@ -15,18 +15,20 @@ func _ready() -> void:
 	var me := Players.local_player()
 	var mine: bool = me != null and int(me.get(&"peer_id")) == owner_id
 	var disc := MeshInstance3D.new()
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = 0.75
-	mesh.bottom_radius = 0.75
-	mesh.height = 0.02
-	mesh.radial_segments = 20
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.albedo_color = Color(1.0, 0.35, 0.08, 0.75 if mine else 0.18)
 	mat.emission_enabled = true
 	mat.emission = Color(1.0, 0.4, 0.1)
-	mesh.material = mat
+	# S22: glyph circle (style sheet rune fire) instead of a flat orange disc. Only the strokes are opaque, so it
+	# stays as faint for villagers as the old disc.
+	var mesh := PlaneMesh.new()
+	mesh.size = Vector2(1.5, 1.5)
+	var glyphs := mat.duplicate() as StandardMaterial3D
+	glyphs.albedo_color = Color(1.0, 0.55, 0.15, 0.95 if mine else 0.24)
+	glyphs.albedo_texture = load("res://game/art/textures/rune_circle.png")
+	mesh.material = glyphs
 	disc.mesh = mesh
 	disc.position.y = 0.03
 	disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

@@ -1,0 +1,13 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://game/art/textures/grass.png" id="1_ymw0q"]
+
+[resource]
+resource_name = "garden"
+albedo_color = Color(0.55, 0.68, 0.36, 1)
+albedo_texture = ExtResource("1_ymw0q")
+uv1_scale = Vector3(0.3, 0.3, 0.3)
+uv1_triplanar = true
+uv1_triplanar_sharpness = 4.0
+uv1_world_triplanar = true
+texture_filter = 5

@@ -1,0 +1,13 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://game/art/textures/ashlar.png" id="1_j46mb"]
+
+[resource]
+resource_name = "ashlar"
+albedo_color = Color(0.95, 0.88, 0.74, 1)
+albedo_texture = ExtResource("1_j46mb")
+uv1_scale = Vector3(0.33, 0.33, 0.33)
+uv1_triplanar = true
+uv1_triplanar_sharpness = 4.0
+uv1_world_triplanar = true
+texture_filter = 5

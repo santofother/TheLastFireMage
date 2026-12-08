@@ -1,13 +1,15 @@
-## Short-lived hit flash, procedural sound and victim camera shake / wave arc.
+## Short-lived hit flash, procedural sound and victim camera shake / wave arc; S22 adds rune-fire (`RuneFire`).
 ## Owner: S09. Public API: hit(point, victim), wave(origin, aim, reach, angle), locator(points, origin, reach, show_time). Cosmetic on each peer.
 extends Node3D
 
 ## Displays confirmed damage at the target; shakes only the victim's local camera.
 func hit(point: Vector3, victim: Player) -> void:
 	global_position = point
+	# S22: rune-fire puff (style sheet). Parented to the scene so it outlives this 0.3 s effect node.
+	RuneFire.spawn(get_parent(), point, 0.55, true)
 	var mesh := SphereMesh.new()
-	mesh.radius = 0.22
-	mesh.height = 0.44
+	mesh.radius = 0.14 # WHY: small core flash stays as the fallback when the Potato preset hides particles.
+	mesh.height = 0.28
 	var flash := _mesh(mesh)
 	var tween := create_tween()
 	tween.tween_property(flash, "scale", Vector3.ONE * 0.01, 0.18)
@@ -35,10 +37,20 @@ func hit(point: Vector3, victim: Player) -> void:
 func wave(origin: Vector3, aim: Vector3, reach: float, angle: float) -> void:
 	global_position = origin
 	var forward := Vector3(aim.x, 0.0, aim.z).normalized()
+	# S22: rune-fire tongues run out along the cone, leaving a short burning trail.
+	for i in 5:
+		var along := forward.rotated(Vector3.UP, deg_to_rad(lerpf(-angle * 0.45, angle * 0.45, float(i) / 4.0)))
+		var fire := RuneFire.new()
+		fire.size = 0.45
+		fire.runes = i % 2 == 0
+		fire.duration = 0.32
+		get_parent().add_child(fire)
+		fire.global_position = origin
+		create_tween().bind_node(fire).tween_property(fire, "global_position", origin + along * reach, 0.3)
 	for i in 13:
 		var mesh := SphereMesh.new()
-		mesh.radius = 0.15
-		mesh.height = 0.3
+		mesh.radius = 0.09
+		mesh.height = 0.18
 		var spark := _mesh(mesh)
 		var direction := forward.rotated(Vector3.UP, deg_to_rad(lerpf(-angle * 0.5, angle * 0.5, float(i) / 12.0)))
 		var tween := create_tween()

@@ -196,7 +196,9 @@ func _exit_tree() -> void:
 
 ## True only on the peer whose human controls this player (false for bots and remote players).
 func is_local() -> bool:
-	return is_multiplayer_authority() and not is_bot
+	# FIX(S22, Claude): after the session ends the peer is null and is_multiplayer_authority() logs an ERROR every
+	# frame (HUD storm compass), which made firestorm_test flaky (2 in 5 on main).
+	return multiplayer.has_multiplayer_peer() and is_multiplayer_authority() and not is_bot
 
 
 ## True when movement/abilities may act: alive, not stunned/tumbling, no input lock.

@@ -28,6 +28,7 @@ Paths are relative to `the-last-fire-mage/`.
 | `game/world/` | S21 | `Systems/World` | `&"world"` |
 | `game/objectives/` | S21 | `Systems/Objectives` (after Firestorm) | `&"objectives"` |
 | `game/events/` | S21 | `Systems/Events` (after Objectives) | `&"events"` |
+| `game/art/`, `tools/art/` | S22 | none (resources, VFX, style test) | — |
 
 Rules: **nobody but the head engineer edits `main.tscn`, `main.gd`, `project.godot` or `game/common/`.**
 A system changes itself by editing its own root scene (add children, synchronizers, sub-scenes there).
@@ -440,6 +441,17 @@ interact, drop, flop, mantle or losing control; moving only fades a full-body em
 `EmoteCamera` (local human only) borrows the view with `make_current()` only while the player camera has it and
 always hands it back with `player.camera.make_current()`: Z toggles it any time; the Esc-menu setting
 `EmoteCamera.auto_on_emote` (saved as `emotes/auto_front_camera`, default off) also swings it in for standing emotes.
+
+## Art (S22)
+Look rules: `docs/design/style-sheet.md`; pipeline: `tools/art/README.md`. `game/art/textures/` (generated, albedo-only),
+`game/art/town/<palette key>.tres` (one world-triplanar material per `tools/map/layout.json` palette key, loaded by
+`generate.gd`; `dress_*.tres` for the facade dressing), `game/art/environment/salmara_day.tres` (the `Main`
+WorldEnvironment; `WorldManager`, `FirestormVisual` and `EventManager` still adjust it at runtime from its values).
+`Town/ArtDressing` (from `tools/art/dress_town.gd`): banners, door lanterns, laundry, bougainvillea, batched per band.
+CONTRACT: dressing is mesh only (no collision, nav or markers); `art_test` checks it. `RuneFire`
+(`game/art/vfx/rune_fire.gd`): cosmetic GPU particles, `RuneFire.spawn(parent, at, size, burst, seconds)`, `stop()`;
+used by `MageFeedback` (hit, Fire Wave) and the Ignite flame. The Potato preset hides it with all other particles.
+Chicken visual: `chicken.tscn` `Body/Model` = `game/chicken/chicken_model.glb` (Blender, `tools/art/blender/`).
 
 ## Tests
 `tools/run_tests.sh` runs every `tools/tests/*.sh`. Existing: `net_test.sh` (3 peers, positions + voice),

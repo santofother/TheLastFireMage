@@ -1,0 +1,10 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[resource]
+resource_name = "dress_glow"
+cull_mode = 2
+albedo_color = Color(1, 0.78, 0.45, 1)
+roughness = 0.95
+emission_enabled = true
+emission = Color(1, 0.62, 0.25, 1)
+emission_energy_multiplier = 2.2

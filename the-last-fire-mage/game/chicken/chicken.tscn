@@ -3,39 +3,13 @@
 [ext_resource type="Script" path="res://game/chicken/chicken.gd" id="1"]
 [ext_resource type="PackedScene" path="res://game/common/health.tscn" id="2"]
 [ext_resource type="Script" path="res://game/interact/interactable.gd" id="3"]
+[ext_resource type="PackedScene" path="res://game/chicken/chicken_model.glb" id="4_model"]
 
 [sub_resource type="SphereShape3D" id="interact_zone"]
 radius = 0.4
 
 [sub_resource type="SphereShape3D" id="shape"]
 radius = 0.2
-
-[sub_resource type="StandardMaterial3D" id="mat_body"]
-albedo_color = Color(0.96, 0.93, 0.86, 1)
-
-[sub_resource type="StandardMaterial3D" id="mat_comb"]
-albedo_color = Color(0.85, 0.12, 0.1, 1)
-
-[sub_resource type="StandardMaterial3D" id="mat_beak"]
-albedo_color = Color(0.95, 0.65, 0.15, 1)
-
-[sub_resource type="SphereMesh" id="mesh_body"]
-material = SubResource("mat_body")
-radius = 0.2
-height = 0.36
-
-[sub_resource type="SphereMesh" id="mesh_head"]
-material = SubResource("mat_body")
-radius = 0.09
-height = 0.18
-
-[sub_resource type="BoxMesh" id="mesh_comb"]
-material = SubResource("mat_comb")
-size = Vector3(0.03, 0.06, 0.09)
-
-[sub_resource type="PrismMesh" id="mesh_beak"]
-material = SubResource("mat_beak")
-size = Vector3(0.05, 0.06, 0.05)
 
 [sub_resource type="StandardMaterial3D" id="mat_beacon"]
 shading_mode = 0
@@ -86,20 +60,8 @@ shape = SubResource("shape")
 [node name="Body" type="Node3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2, 0)
 
-[node name="Torso" type="MeshInstance3D" parent="Body"]
-mesh = SubResource("mesh_body")
-
-[node name="Head" type="MeshInstance3D" parent="Body"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.17, 0.14)
-mesh = SubResource("mesh_head")
-
-[node name="Comb" type="MeshInstance3D" parent="Body/Head"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.09, 0)
-mesh = SubResource("mesh_comb")
-
-[node name="Beak" type="MeshInstance3D" parent="Body/Head"]
-transform = Transform3D(1, 0, 0, 0, -4.371139e-08, 1, 0, -1, -4.371139e-08, 0, 0, 0.1)
-mesh = SubResource("mesh_beak")
+[node name="Model" parent="Body" instance=ExtResource("4_model")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.2, 0)
 
 [node name="DebugBeacon" type="Node3D" parent="."]
 
