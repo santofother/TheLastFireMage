@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Blue villager: scene loads, shares the red rig and clips, and plays every clip without errors.
 set -u
-GODOT="${GODOT:-/Users/santofothergill/Downloads/Godot.app/Contents/MacOS/Godot}"
+GODOT="${GODOT:-/Applications/Godot.app/Contents/MacOS/Godot}"
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 LOG="$(mktemp -t lastmage_blue_villager)"
 "$GODOT" --headless --quit-after 100000 --path "$ROOT/the-last-fire-mage" res://game/player/tests/blue_villager_test.tscn \

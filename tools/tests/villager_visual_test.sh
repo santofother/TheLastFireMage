@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Red villager model: clip selection, facing, carry socket and role swap on the real Player scene.
 set -u
-GODOT="${GODOT:-/Users/santofothergill/Downloads/Godot.app/Contents/MacOS/Godot}"
+GODOT="${GODOT:-/Applications/Godot.app/Contents/MacOS/Godot}"
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 LOG="$(mktemp -t lastmage_villager_visual)"
 "$GODOT" --headless --quit-after 100000 --path "$ROOT/the-last-fire-mage" res://game/player/tests/villager_visual_test.tscn \

@@ -7,14 +7,23 @@ extends Node3D
 ## the server clears and spawns a fresh `tuning.count`.
 ## Firestorm: on every `firestorm_stage` the server tops the flock back up to `tuning.count` inside the zone.
 ## Respawn: if `tuning.respawn_time > 0`, a killed chicken is replaced after that many seconds (server).
+## S24 movement: the server packs every loose chicken that moved into one small unreliable packet 20 times a second
+## (still ones are repeated once a second, so a lost packet heals). Carried chickens are never in it.
 ## Public API: `spawn_chickens(count)`, `clear_chickens()`, `get_chickens()`, `alive_count()`, `tuning`.
 
 const CHICKEN_SCENE := preload("res://game/chicken/chicken.tscn")
 ## Used if the map has no `chicken_spawn` markers.
 const FALLBACK_SPAWN := Vector3(0, 0.5, 0)
+const SEND_INTERVAL := 0.05 # TUNE: s between movement packets
+const REFRESH_TICKS := 20 # packets between repeats of a chicken that stands still
+const ENTRY_BYTES := 9 # u16 id, 3 x s16 centimetres, u8 yaw
+const MAX_ENTRIES := 100 # keeps a packet under one datagram
 
 var tuning: ChickenTuning
 var _next_id := 1
+var _send_left := 0.0 # server
+var _send_tick := 0 # server
+var _last_sent := {} # server: chicken id -> last packed entry
 
 @onready var chickens_root: Node3D = $Chickens
 @onready var spawner: MultiplayerSpawner = $ChickenSpawner
@@ -35,6 +44,60 @@ func _ready() -> void:
 	NetworkManager.hosting_started.connect(func() -> void:
 		if alive_count() == 0:
 			spawn_chickens.call_deferred(tuning.count))
+
+
+func _physics_process(delta: float) -> void: # NET: server only
+	if not Net.is_server(self) or not Net.is_online(self):
+		return
+	_send_left -= delta
+	if _send_left > 0.0:
+		return
+	_send_left += SEND_INTERVAL
+	if _send_left < 0.0:
+		_send_left = 0.0
+	_send_moves()
+
+
+func _send_moves() -> void:
+	_send_tick += 1
+	var data := PackedByteArray()
+	var alive := {}
+	for node in get_chickens():
+		var c := node as Chicken
+		if c == null or c.carrier_id != 0 or c.gull_id != 0 or not c.health.is_alive or c.is_queued_for_deletion():
+			continue
+		var id := int(String(c.name).trim_prefix("Chicken"))
+		var entry := pack_move(id, c.position, c.rotation.y)
+		alive[id] = entry
+		if _last_sent.get(id) != entry or (_send_tick + id) % REFRESH_TICKS == 0:
+			data.append_array(entry)
+			if data.size() >= MAX_ENTRIES * ENTRY_BYTES:
+				_rpc_moves.rpc(Time.get_ticks_msec(), data)
+				data = PackedByteArray()
+	_last_sent = alive
+	if not data.is_empty():
+		_rpc_moves.rpc(Time.get_ticks_msec(), data)
+
+
+## One chicken's movement entry (ENTRY_BYTES long, 1 cm precision, +-327 m).
+static func pack_move(id: int, pos: Vector3, yaw: float) -> PackedByteArray:
+	var b := PackedByteArray()
+	b.resize(ENTRY_BYTES)
+	b.encode_u16(0, id & 0xffff)
+	for i in 3:
+		b.encode_s16(2 + i * 2, clampi(roundi(pos[i] * 100.0), -32768, 32767))
+	b.encode_u8(8, posmod(roundi(yaw / TAU * 256.0), 256))
+	return b
+
+
+# NET: server -> clients. Unknown ids (not spawned here yet, or already gone) are skipped.
+@rpc("authority", "call_remote", "unreliable", 1)
+func _rpc_moves(msec: int, data: PackedByteArray) -> void:
+	for at in range(0, data.size() - ENTRY_BYTES + 1, ENTRY_BYTES):
+		var c := chickens_root.get_node_or_null("Chicken%d" % data.decode_u16(at)) as Chicken
+		if c:
+			c.net_push(msec / 1000.0, Vector3(data.decode_s16(at + 2), data.decode_s16(at + 4), data.decode_s16(at + 6)) / 100.0,
+				data.decode_u8(at + 8) / 256.0 * TAU)
 
 
 ## I22 (S21). Owner peer: put the chicken `player` carries on its head, or back in its hands.

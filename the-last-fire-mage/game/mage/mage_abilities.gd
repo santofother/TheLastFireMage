@@ -12,6 +12,9 @@ extends Node3D
 
 ## Fire effectiveness from GameEvents.power_changed; base is 1.0.
 var power_multiplier := 1.0
+## S24: longest rewind (s) when checking a hit against what the attacker saw on their screen.
+const MAX_REWIND := 0.3 # TUNE: higher forgives more lag, but victims get hit further behind cover
+var _history := PositionHistory.new() # server: recent positions of players and chickens
 ## Private tuning copy; mage_combat CLI overrides are supported.
 var tuning: MageCombatTuning
 var _player: Player
@@ -62,6 +65,8 @@ func _physics_process(delta: float) -> void:
 		_cooldowns[key] = maxf(0.0, float(_cooldowns[key]) - delta)
 	_ignite_left = maxf(0.0, _ignite_left - delta)
 	_tick_extras(delta)
+	if Net.is_server(self):
+		_record_positions()
 	_flame.visible = is_ignited()
 	$Knife.visible = false
 	if _flame.visible: # FIX(mage model): burn on the held blade instead of in front of the capsule.
@@ -105,7 +110,7 @@ func _rpc_request(ability: StringName, aim: Vector3) -> void:
 		return
 	aim = aim.normalized()
 	# WHY: pitch is not replicated by Player; allow pitch but reject backwards forged aim.
-	if aim.dot(-_player.global_basis.z) < cos(deg_to_rad(80.0)):
+	if aim.dot(_player.net_forward()) < cos(deg_to_rad(80.0)):
 		return
 	if EXTRAS.has(ability):
 		_server_extra(ability, aim)
@@ -147,15 +152,41 @@ func _rpc_cast(ability: StringName, cooldown: float, duration: float) -> void:
 	# FIX(mage model): the model plays confirmed casts on every peer; the placeholder knife box is hidden.
 	_player.get_node("MageVisual").play_cast(ability)
 
+# NET: server. Newest known positions, so `_seen_position` can look back in time.
+func _record_positions() -> void:
+	for node in Players.all():
+		var p := node as Player
+		if p:
+			_history.record(p, p.net_position())
+	for c in get_tree().get_nodes_in_group(&"chickens"):
+		_history.record(c, (c as Node3D).global_position)
+	_history.prune()
+
+
+## NET: server. How far back (s) this attacker's screen was: their round trip plus the smoothing delay that every
+## client draws others with. 0 for the host and bots, who aim at what this machine shows.
+func rewind_seconds() -> float:
+	if _player.is_multiplayer_authority():
+		return 0.0
+	var rtt := NetworkManager.peer_ping_ms(_player.get_multiplayer_authority()) / 1000.0
+	return clampf(rtt + Player.NET_INTERP_DELAY, 0.0, MAX_REWIND)
+
+
+# NET: server. Where the attacker saw `target` when they pressed the button.
+func _seen_position(target: Node3D) -> Vector3:
+	var back := rewind_seconds()
+	return target.global_position if back <= 0.0 else _history.position_ago(target, back, target.global_position)
+
+
 func _attack(ability: StringName, aim: Vector3) -> void:
 	var wave := ability == &"fire_wave"
 	var power := clampf(power_multiplier, 0.1, 10.0)
 	var reach := (tuning.wave_range if wave else tuning.knife_range) * power
 	var angle := minf(170.0, (tuning.wave_angle_deg if wave else tuning.knife_angle_deg) * power)
 	var damage := (tuning.wave_damage if wave else (tuning.ignite_damage if is_ignited() else tuning.knife_damage)) * power
-	var origin := _player.global_position + Vector3.UP * 0.65
+	var origin := _player.net_position() + Vector3.UP * 0.65 # S24: where the attacker really is, not the smoothed copy
 	var sphere := SphereShape3D.new()
-	sphere.radius = reach + 1.0
+	sphere.radius = reach + 3.0 # WHY: targets may have run on since the attacker saw them; range is checked below
 	var query := PhysicsShapeQueryParameters3D.new()
 	query.shape = sphere
 	query.transform = Transform3D(Basis.IDENTITY, origin)
@@ -173,7 +204,7 @@ func _attack(ability: StringName, aim: Vector3) -> void:
 		# CONTRACT: mages on the same side never damage each other.
 		if target is Player and target.role == Enums.Role.MAGE:
 			continue
-		var point := target.global_position + Vector3.UP * (0.4 if target is Player else 0.25)
+		var point := _seen_position(target) + Vector3.UP * (0.4 if target is Player else 0.25)
 		var offset := point - origin
 		if offset.length() > reach or (offset.length() > 0.01 and aim.dot(offset.normalized()) < cos(deg_to_rad(angle * 0.5))):
 			continue
@@ -197,7 +228,7 @@ func _attack(ability: StringName, aim: Vector3) -> void:
 	if wave:
 		Net.broadcast(self, &"_rpc_wave", [origin, aim, reach, angle])
 
-@rpc("any_peer", "call_local", "unreliable", 1)
+@rpc("any_peer", "call_local", "reliable")
 func _rpc_hit(target_path: NodePath, point: Vector3) -> void:
 	if not Net.from_server(self) or DisplayServer.get_name() == "headless":
 		return
@@ -206,7 +237,7 @@ func _rpc_hit(target_path: NodePath, point: Vector3) -> void:
 	get_tree().current_scene.add_child(effect)
 	effect.hit(point, target)
 
-@rpc("any_peer", "call_local", "unreliable", 1)
+@rpc("any_peer", "call_local", "reliable")
 func _rpc_wave(origin: Vector3, aim: Vector3, reach: float, angle: float) -> void:
 	if not Net.from_server(self) or DisplayServer.get_name() == "headless":
 		return
@@ -233,13 +264,14 @@ func _nearby_villager_positions() -> PackedVector3Array:
 	var points := PackedVector3Array()
 	var range_squared := tuning.locator_range * tuning.locator_range
 	for villager in Players.alive_with_role(Enums.Role.VILLAGER):
-		var position_in_world: Vector3 = villager.global_position
-		if not villager.health.is_downed and _player.global_position.distance_squared_to(position_in_world) <= range_squared:
+		var position_in_world: Vector3 = villager.net_position()
+		if not villager.health.is_downed and _player.net_position().distance_squared_to(position_in_world) <= range_squared:
 			points.append(position_in_world + Vector3.UP * 1.3)
 	return points
 
 
-@rpc("any_peer", "call_remote", "unreliable", 1)
+# WHY reliable: the cooldown is spent either way, so a lost answer wasted the whole Locate.
+@rpc("any_peer", "call_remote", "reliable")
 func _rpc_locator(points: PackedVector3Array) -> void:
 	if not Net.from_server(self) or not _player.is_local():
 		return
@@ -408,7 +440,7 @@ func _rpc_end_disguise() -> void:
 func _flat_ahead(aim: Vector3, distance: float) -> Vector3:
 	var flat := Vector3(aim.x, 0.0, aim.z)
 	flat = flat.normalized() if flat.length() > 0.01 else -_player.global_basis.z
-	return _player.global_position + flat * distance
+	return _player.net_position() + flat * distance
 
 
 ## Floor under `p` (or `p` itself if nothing is below within 3 m).
@@ -459,7 +491,7 @@ func _check_runes() -> void:
 			continue
 		for node in Players.alive_with_role(Enums.Role.VILLAGER):
 			var v := node as Player
-			var d := v.global_position - r.global_position
+			var d := v.net_position() - r.global_position
 			if Vector2(d.x, d.z).length() <= tuning.rune_radius and absf(d.y) < 1.2:
 				var counter := GameEvents.system(&"counterplay") as CounterplayManager
 				if counter:

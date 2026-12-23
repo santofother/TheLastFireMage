@@ -12,7 +12,7 @@ height = 0.3
 radius = 0.5
 
 [sub_resource type="SceneReplicationConfig" id="repl"]
-properties/0/path = NodePath(".:position")
+properties/0/path = NodePath(".:net_pos")
 properties/0/spawn = true
 properties/0/replication_mode = 2
 properties/1/path = NodePath(".:state")
@@ -37,6 +37,7 @@ mesh = SubResource("mesh")
 
 [node name="Sync" type="MultiplayerSynchronizer" parent="."]
 replication_interval = 0.05
+delta_interval = 0.05
 replication_config = SubResource("repl")
 
 [node name="Interactable" type="Area3D" parent="."]

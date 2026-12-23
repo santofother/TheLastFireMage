@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # S05: saved town contracts, physics clearance, inter-district paths and roof access.
 set -eu
-GODOT="${GODOT:-/Users/santofothergill/Downloads/Godot.app/Contents/MacOS/Godot}"
+GODOT="${GODOT:-/Applications/Godot.app/Contents/MacOS/Godot}"
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 LOG="$(mktemp -t lastmage_map)"
 result=0

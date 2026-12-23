@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # S06: host + one client, 10 chickens on a flat navmesh: wander, flee, carry/drop, no falling, kill sync.
 set -e
-GODOT="${GODOT:-/Users/santofothergill/Downloads/Godot.app/Contents/MacOS/Godot}"
+GODOT="${GODOT:-/Applications/Godot.app/Contents/MacOS/Godot}"
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 OUT="${OUT:-$(mktemp -d -t lastmage_chicken)}"
 PORT="${PORT:-$(( 20000 + RANDOM % 20000 ))}"

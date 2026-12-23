@@ -2,7 +2,7 @@
 # S07 shared helpers. Source this file; it is not a test.
 # launch_peer NAME ARGS..., wait_log NAME REGEX [SECONDS], wait_peers [SECONDS],
 # assert_log NAME REGEX, assert_clean_logs. Logs remain in $OUT on success/failure.
-GODOT="${GODOT:-/Users/santofothergill/Downloads/Godot.app/Contents/MacOS/Godot}"
+GODOT="${GODOT:-/Applications/Godot.app/Contents/MacOS/Godot}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 OUT="${OUT:-$(mktemp -d -t lastmage_bots)}"
 PORT="${PORT:-$(( 20000 + RANDOM % 20000 ))}"

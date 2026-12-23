@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # S03: two real ENet peers exercise owner flags and client -> server -> owner bump delivery.
 set -u
-GODOT="${GODOT:-/Users/santofothergill/Downloads/Godot.app/Contents/MacOS/Godot}"
+GODOT="${GODOT:-/Applications/Godot.app/Contents/MacOS/Godot}"
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 OUT="$(mktemp -d -t lastmage_movement_net)"
 COMMON=(--headless --quit-after 700 --path "$ROOT/the-last-fire-mage" res://game/player/tests/movement_net_test.tscn -- --no-steam --port=24696)

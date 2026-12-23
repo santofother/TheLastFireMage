@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # S04: real host + two clients exercise outcomes, late snapshots, roles, hooks, timer and resets.
 set -e
-GODOT="${GODOT:-/Users/santofothergill/Downloads/Godot.app/Contents/MacOS/Godot}"
+GODOT="${GODOT:-/Applications/Godot.app/Contents/MacOS/Godot}"
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 OUT="${OUT:-$(mktemp -d -t lastmage_match)}"
 pids=()

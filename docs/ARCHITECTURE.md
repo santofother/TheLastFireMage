@@ -57,6 +57,18 @@ live in `game/<sys>/tests/` (scenes) + `tools/tests/<sys>_test.sh` (runner).
   checks `Net.sender_id(self)` (works for the host's own calls) and validates everything.
 - Continuous state (positions, timers, zone radius): `MultiplayerSynchronizer`, `spawn = true` so late
   joiners get it. Positions `replication_mode = ALWAYS` at 20 Hz; state flags `ON_CHANGE`.
+- S24, things that move without an owner player: **never sync a carried object's transform** (every peer places it at
+  its own copy of the carrier). Loose chickens: `ChickenManager` sends one packed unreliable batch at 20 Hz, only those
+  that moved. Items and boat parts: `net_pos` (ON_CHANGE, not updated while carried). Smooth received positions with
+  `SnapshotBuffer` (`game/common/`). Resting things send nothing.
+- S24, hit checks: use `Player.net_position()` / `net_forward()` for the attacker and `MageAbilities._seen_position()`
+  (`PositionHistory`, rewound by ping + 0.1 s, at most `MAX_REWIND` 0.3 s) for targets; never the smoothed
+  `global_position` of a remote player.
+- S24, joining: `NetworkManager.join_gate` (set by MatchManager) refuses before `player_registered`, so a refused peer
+  is never spawned. Steam lobbies carry the `build` id and close to newcomers when `late_join` is off mid-round.
+- S24, voice: speakers send audio only to peers who could hear it (`_rpc_ear` from each listener) and a small
+  `_voice_presence` to the rest. New voice groups or range rules must go through `voice_rules` / `REACH_SCALE` /
+  `set_listener_range_mult`, or the filter won't know about them.
 - Late joiners: everything must be either in a synchronizer or re-sent on `NetworkManager.player_registered`
   (server, `rpc_id(new_peer, ...)`).
 - Channels: 0 = gameplay reliable (default), 1 = gameplay unreliable (cosmetic: hit flashes, VFX),
@@ -198,7 +210,8 @@ S02 wrote the contract; S03 owns the file and must keep all of this working:
 - Death look is the player's job: on `Health.died` it drops to layer 0, lies flat, re-emits
   `GameEvents.player_died`; on revive it restores. Camera: any card takes the view with its own
   `camera.make_current()` and gives it back with `player.camera.make_current()`.
-- Sync: `Sync` (position/rotation, 20 Hz, owner authority). S03 may add synced anim/state flags there.
+- Sync: `Sync` (`net_state` at 20 Hz: time, position, rotation, packed stance flags + `villager_skin`, tuck; plus
+  `is_flopping` on change), owner authority. New per-tick flags go into `_pack_stance()`.
 - Funky physics (`$Funk`, `PlayerFunk`): vars `carried_by_id` (0 = free), `is_flopping` (synced, ragdoll on),
   `fall_immune` (skip the hard-landing sprawl once, set by bounces/throws). `can_control()` is also false while
   carried or flopping. Server hook `flop(seconds, impulse)` (owner ragdolls and slides). Players are

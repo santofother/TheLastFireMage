@@ -5,8 +5,8 @@ extends CharacterBody3D
 ## Controls (owner, while it is the local view): WASD fly · mouse look · Space up · Ctrl/C down · Shift fast ·
 ## LMB squawk · E grab/drop a chicken (or steal one a villager carries) · RMB poop on the Mage (blur + stun).
 ## Public API: `peer_id`, `carrying` (chicken name or &""), `poop_ready_in` (owner), `server_grab()`,
-## `server_poop() -> bool`, `server_squawk()`, `camera`.
-## NET: owner peer has authority and moves it (Sync 20 Hz: position, rotation). Actions are RPCs to the server,
+## `server_poop() -> bool`, `server_squawk()`, `camera`, `net_position()` (newest received, for server checks).
+## NET: owner peer has authority and moves it (Sync 20 Hz: `net_state`; the others smooth it). Actions are RPCs to the server,
 ## which validates the sender and acts (stuns only through `CounterplayManager.request_stun`).
 
 const GRAB_HEIGHT := 0.6
@@ -17,6 +17,10 @@ var peer_id := 0
 var carrying: StringName = &""
 ## Owner: seconds until the next poop (from the server's answer).
 var poop_ready_in := 0.0
+## S24, synced: [owner clock s, x, y, z, yaw].
+var net_state := PackedFloat32Array():
+	set = _set_net_state
+var _motion := SnapshotBuffer.new() # other peers: received positions
 @onready var camera: Camera3D = $CameraRig/Camera
 var _yaw := 0.0
 var _pitch := -0.35
@@ -64,6 +68,9 @@ func _physics_process(delta: float) -> void:
 		wings.rotation.z = sin(_flap) * 0.35
 	poop_ready_in = maxf(0.0, poop_ready_in - delta)
 	if not is_multiplayer_authority():
+		if _motion.sample():
+			position = _motion.position
+			rotation = Vector3(0.0, _motion.yaw, 0.0)
 		return
 	var t := _tuning()
 	var want := Vector3.ZERO
@@ -80,7 +87,19 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	global_position.y = clampf(global_position.y, t.gull_min_height, t.gull_max_height)
 	rotation = Vector3(0.0, _yaw, 0.0)
+	net_state = PackedFloat32Array([Time.get_ticks_usec() / 1000000.0, position.x, position.y, position.z, _yaw])
 	_place_camera()
+
+
+func _set_net_state(v: PackedFloat32Array) -> void: # NET: Sync calls it on the other peers
+	net_state = v
+	if v.size() >= 5 and is_inside_tree() and not is_multiplayer_authority():
+		_motion.push(v[0], Vector3(v[1], v[2], v[3]), v[4])
+
+
+## Where this gull really is by the newest data, without the smoothing delay.
+func net_position() -> Vector3:
+	return global_position if is_multiplayer_authority() or _motion.is_empty() else _motion.newest_position()
 
 
 func _place_camera() -> void:
@@ -147,7 +166,7 @@ func server_grab() -> void:
 	var t := _tuning()
 	var held := _held()
 	if held:
-		held.server_gull_drop(global_position - Vector3.UP * GRAB_HEIGHT)
+		held.server_gull_drop(net_position() - Vector3.UP * GRAB_HEIGHT)
 		_set_carrying(&"")
 		return
 	var best: Chicken = null
@@ -156,7 +175,7 @@ func server_grab() -> void:
 		var ch := c as Chicken
 		if ch == null or not ch.health.is_alive or ch.is_hidden or ch.gull_id != 0:
 			continue
-		var d := ch.global_position.distance_to(global_position)
+		var d := ch.global_position.distance_to(net_position())
 		if d <= best_d and (ch.carrier_id == 0 or _may_steal_from(ch.carrier_id)):
 			best = ch
 			best_d = d
@@ -193,10 +212,11 @@ func server_poop() -> bool:
 	if now < int(_next_poop.get(0, 0)):
 		return false
 	var target: Player = null
+	var from := net_position()
 	for node in Players.alive_with_role(Enums.Role.MAGE):
 		var p := node as Player
-		var flat := Vector2(p.global_position.x - global_position.x, p.global_position.z - global_position.z).length()
-		var dy := global_position.y - p.global_position.y
+		var flat := Vector2(p.global_position.x - from.x, p.global_position.z - from.z).length()
+		var dy := from.y - p.global_position.y
 		if flat <= t.gull_poop_radius and dy >= 1.0 and dy <= t.gull_poop_height:
 			target = p
 	_next_poop[0] = now + int(t.poop_cooldown * 1000.0)

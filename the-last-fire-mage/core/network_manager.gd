@@ -3,6 +3,7 @@ extends Node
 ## The game listens to `player_registered` / `peer_left` / `session_ended` and spawns/despawns players.
 ## Build check: a joining client sends `build_id`; the host refuses any client whose build differs (the
 ## client gets a clear "different game version" reason via `session_ended`). Public: `GAME_VERSION`, `build_id`.
+## S24: `join_gate` lets the game refuse a joiner before anyone is told about them; `peer_ping_ms(id)` (server).
 # WHY: a playtest host ran stale editor code against a v0.1.24 client; sync and voice packets silently failed
 # to decode, so players froze at spawn, chickens were "too far", and prox chat was dead. Now that's refused.
 
@@ -36,6 +37,11 @@ var args: Dictionary = {}
 ## Headless test hook: when set (Vector2 x,z) the local player teleports there.
 var test_target = null
 
+## NET: server. Optional `func(peer_id: int) -> String`: a reason to refuse this joiner, or "" to let them in.
+## Asked before `player_registered`, so a refused peer is never spawned or put in the roster.
+var join_gate := Callable()
+
+var _peer_pings := {} # server: peer id -> round trip in ms, as that client measured it
 var _ping_timer := 0.0
 var _register_wait := 0.0 # client: > 0 while waiting for the host to accept our _register
 
@@ -139,6 +145,7 @@ func leave(reason: String = "Left game") -> void:
 	_register_wait = 0.0
 	player_names.clear()
 	ping_ms = -1
+	_peer_pings.clear()
 	print("[Net] Session ended: ", reason)
 	status_changed.emit(reason)
 	session_ended.emit(reason)
@@ -153,6 +160,7 @@ func _on_peer_connected(id: int) -> void:
 func _on_peer_disconnected(id: int) -> void:
 	print("[Net] PEER_DISCONNECTED ", id)
 	player_names.erase(id)
+	_peer_pings.erase(id)
 	peer_left.emit(id)
 
 
@@ -183,11 +191,14 @@ func _register(pname: String, build: String = "") -> void:
 		var why := "Can't join: the host is on game version %s, you are on %s. Both need the same download." \
 			% [build_id, build if not build.is_empty() else "an older one"]
 		print("[Net] REJECTED ", id, " build '", build, "' (host '", build_id, "')")
-		_rejected.rpc_id(id, why)
-		# WHY: give the reliable message time to arrive before cutting the connection.
-		get_tree().create_timer(1.0).timeout.connect(func() -> void:
-			if multiplayer.multiplayer_peer and id in multiplayer.get_peers():
-				multiplayer.multiplayer_peer.disconnect_peer(id))
+		refuse(id, why)
+		return
+	if player_names.has(id):
+		return # already in
+	var reason := String(join_gate.call(id)) if join_gate.is_valid() else ""
+	if not reason.is_empty():
+		print("[Net] REFUSED ", id, " ", pname.left(20), ": ", reason)
+		refuse(id, reason)
 		return
 	pname = pname.strip_edges().left(20)
 	if pname.is_empty():
@@ -206,7 +217,7 @@ func _sync_names(names: Dictionary) -> void:
 
 
 ## Server: tells `id` why it can't stay (`reason` is shown to them) and disconnects it a moment later.
-## Used by the build check and by game rules (S21: no joining mid-round when the host turned that off).
+## Used by the build check and by `join_gate`.
 func refuse(id: int, reason: String) -> void:
 	if not multiplayer.is_server():
 		return
@@ -238,12 +249,21 @@ func _process(delta: float) -> void:
 	_ping_timer += delta
 	if _ping_timer >= 1.0:
 		_ping_timer = 0.0
-		_ping.rpc_id(1, Time.get_ticks_msec())
+		_ping.rpc_id(1, Time.get_ticks_msec(), ping_ms)
 
 
 @rpc("any_peer", "call_remote", "unreliable")
-func _ping(t: int) -> void:
-	_pong.rpc_id(multiplayer.get_remote_sender_id(), t)
+func _ping(t: int, last_ms: int) -> void:
+	var id := multiplayer.get_remote_sender_id()
+	if last_ms >= 0:
+		_peer_pings[id] = mini(last_ms, 1000)
+	_pong.rpc_id(id, t)
+
+
+## NET: server. Round trip to `id` in ms as that client last measured it (0 if unknown). Self-reported, so cap
+## whatever you grant for it.
+func peer_ping_ms(id: int) -> int:
+	return int(_peer_pings.get(id, 0))
 
 
 @rpc("authority", "call_remote", "unreliable")

@@ -5,12 +5,15 @@ extends Node3D
 ## (ARCHITECTURE §Interact). The Mage can't pick parts up or burn them (v1).
 ## Public API: `carrier_id` (synced), `home`.
 ## NET: server simulates (authority 1), spawned by ObjectiveManager's `PartSpawner` (data {name, pos});
-## $Sync replicates position and carrier_id. Dropped/thrown parts land on the ground below the release point.
+## $Sync replicates net_pos (while loose) and carrier_id. Dropped/thrown parts land on the ground below the release point.
 
 ## Peer carrying this part (0 = on the ground). Synced.
 var carrier_id := 0
 ## Where it was spawned (it goes back here if it falls off the world).
 var home := Vector3.ZERO
+## S24: where this lies or flies while nobody carries it (synced on change). Not updated while carried, so the
+## network never fights the carrier's hands. INF until the server set it.
+var net_pos := Vector3.INF
 
 
 func _ready() -> void:
@@ -23,13 +26,23 @@ func _ready() -> void:
 	area.prompt_provider = func(_p: Node) -> String: return "Pick up boat part"
 
 
-func _physics_process(_delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	if carrier_id == 0:
+		rotation = Vector3.ZERO
+		_sync_loose(delta)
 		return
 	var carrier := Players.get_player(carrier_id) as Node3D
 	if carrier:
 		var socket := carrier.get(&"carry_socket") as Node3D
 		global_transform = socket.global_transform if socket else carrier.global_transform
+
+
+# S24: loose motion. The server publishes its position; clients glide to it (and jump when it is far away).
+func _sync_loose(delta: float) -> void:
+	if Net.is_server(self):
+		net_pos = position
+	elif net_pos.is_finite() and not position.is_equal_approx(net_pos):
+		position = net_pos if position.distance_to(net_pos) > 4.0 else position.lerp(net_pos, 1.0 - exp(-18.0 * delta))
 
 
 # ------------------------------------------------------------------ Carryable (S10 calls on the server)
@@ -58,6 +71,7 @@ func on_dropped(pos: Vector3, impulse: Vector3) -> void:
 	var ray := PhysicsRayQueryParameters3D.create(spot + Vector3.UP * 1.0, spot + Vector3.DOWN * 30.0, 1)
 	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
 	global_position = (hit.position as Vector3) if not hit.is_empty() else home
+	net_pos = position # WHY: must travel in the same update as carrier_id = 0
 
 
 ## Carryable: parts can't be hidden; dropped where the carrier stands.

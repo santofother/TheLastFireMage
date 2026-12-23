@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Scripted Space presses exercise the shipped player against physics fixtures.
 set -u
-GODOT="${GODOT:-/Users/santofothergill/Downloads/Godot.app/Contents/MacOS/Godot}"
+GODOT="${GODOT:-/Applications/Godot.app/Contents/MacOS/Godot}"
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 LOG="$(mktemp -t lastmage_mantle)"
 "$GODOT" --headless --quit-after 2400 --path "$ROOT/the-last-fire-mage" res://game/player/tests/mantle_test.tscn -- --no-steam >"$LOG" 2>&1

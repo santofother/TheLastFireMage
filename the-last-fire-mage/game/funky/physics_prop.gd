@@ -39,13 +39,18 @@ func _ready() -> void:
 	var sync := MultiplayerSynchronizer.new()
 	sync.name = "Sync"
 	sync.replication_interval = 0.05
+	sync.delta_interval = 0.05
 	var config := SceneReplicationConfig.new()
 	config.add_property(^".:net_xform")
 	config.property_set_spawn(^".:net_xform", true)
-	config.property_set_replication_mode(^".:net_xform", SceneReplicationConfig.REPLICATION_MODE_ALWAYS)
+	config.property_set_replication_mode(^".:net_xform", SceneReplicationConfig.REPLICATION_MODE_ON_CHANGE) # FIX(S24, Claude): resting props send nothing
 	sync.replication_config = config
 	add_child(sync)
 	net_xform = _pack()
+	# WHY: a prop at rest sends nothing, so make sure a late joiner gets its pose (ARCHITECTURE, RPC and sync rules).
+	NetworkManager.player_registered.connect(func(id: int, _n: String) -> void:
+		if id != 1 and Net.is_server(self) and Net.is_online(self):
+			_rpc_pose.rpc_id(id, net_xform))
 
 
 ## NET: server. Adds `impulse` (N s) at world point `at`.
@@ -96,6 +101,11 @@ func _physics_process(delta: float) -> void:
 			w = 1.0
 		global_transform = Transform3D(Basis(global_basis.get_rotation_quaternion().slerp(q, w)),
 			global_position.lerp(target, w))
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_pose(pose: PackedFloat32Array) -> void:
+	net_xform = pose
 
 
 func _pack() -> PackedFloat32Array:

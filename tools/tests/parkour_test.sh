@@ -2,7 +2,7 @@
 # S21 parkour v2: ledge catch on/off, every rooftop plank walked and every step-up climbed by a bot on the town
 # map, then the `parkour_routes` setting off. Standalone scene, no network.
 set -u
-GODOT="${GODOT:-/Users/santofothergill/Downloads/Godot.app/Contents/MacOS/Godot}"
+GODOT="${GODOT:-/Applications/Godot.app/Contents/MacOS/Godot}"
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 LOG="$(mktemp -t lastmage_parkour)"
 "$GODOT" --headless --quit-after 9000 --path "$ROOT/the-last-fire-mage" res://game/world/tests/parkour_test.tscn -- --no-steam >"$LOG" 2>&1

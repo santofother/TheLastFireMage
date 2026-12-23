@@ -71,6 +71,7 @@ func _ready() -> void:
 	tuning = Tuning.load_tuning("res://game/match/tuning_match.tres", "match") as MatchTuning
 	GameEvents.player_died.connect(_on_player_died)
 	NetworkManager.player_registered.connect(_on_registered)
+	NetworkManager.join_gate = _join_refusal
 	NetworkManager.peer_left.connect(_on_peer_left)
 	NetworkManager.session_ended.connect(_on_session_ended)
 	NetworkManager.hosting_started.connect(_on_session_started)
@@ -164,6 +165,7 @@ func _process(delta: float) -> void:
 	if Net.is_server(self):
 		_discover_players()
 		_send_snapshots()
+		SteamManager.set_joinable(joinable_now())
 		if phase != Enums.Phase.LOBBY:
 			time_left = maxf(0.0, time_left - delta)
 			if time_left <= 0.0:
@@ -510,13 +512,20 @@ func _on_peer_left(id: int) -> void:
 	Net.broadcast(self, &"_rpc_roles", [remaining, primary])
 
 
+## I29 (S21), NET: server, asked by NetworkManager before a joiner is let in: "" or why not.
+func _join_refusal(id: int) -> String:
+	if joinable_now():
+		return ""
+	print("[Match] refused late join ", id)
+	return "A round is running and the host turned off joining mid-round. Try again in the lobby."
+
+
+## True while new players may join: in the lobby, or any time with the `late_join` setting on.
+func joinable_now() -> bool:
+	return phase == Enums.Phase.LOBBY or GameSettings.enabled(&"late_join")
+
+
 func _on_registered(id: int, _name: String) -> void:
-	# I29 (S21): the host can refuse joins while a round runs.
-	if Net.is_server(self) and id != 1 and phase != Enums.Phase.LOBBY and not GameSettings.enabled(&"late_join") \
-			and not Players.is_bot_id(id):
-		print("[Match] refused late join ", id)
-		NetworkManager.refuse(id, "A round is running and the host turned off joining mid-round. Try again in the lobby.")
-		return
 	if id != 1 and not _snapshots.has(id):
 		_snapshots.append(id)
 

@@ -3,7 +3,7 @@
 Look and rules: `docs/design/style-sheet.md`. Everything here is offline authoring; the game only loads the outputs.
 
 ```sh
-GODOT="${GODOT:-/Users/santofothergill/Downloads/Godot.app/Contents/MacOS/Godot}"
+GODOT="${GODOT:-/Applications/Godot.app/Contents/MacOS/Godot}"
 # 1. Textures (seamless, albedo-only, light baked in) -> game/art/textures/
 "$GODOT" --headless --path the-last-fire-mage --script ../tools/art/build_textures.gd -- --no-steam
 "$GODOT" --headless --path the-last-fire-mage --import

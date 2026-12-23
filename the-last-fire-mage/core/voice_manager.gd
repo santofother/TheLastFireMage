@@ -20,6 +20,10 @@ extends Node
 ##   S21: `local_reach` (0 normal, 1 whisper, 2 shout: set by the game each frame, travels in every packet; receivers
 ##   scale the falloff by REACH_SCALE), `set_listener_range_mult(mult)` (local: hear everyone further, Ember Ears),
 ##   `speaker_reach(peer)`, `is_speaking(peer)`. CLI `--voice-reach=N` forces the reach (tests).
+##   S24 range filter: every listener tells each speaker which reaches (normal / whisper / shout) it could hear from
+##   where it stands (`_rpc_ear`, sent only when that changes); speakers skip peers who couldn't hear them and send
+##   those a tiny `_voice_presence` 10 times a second instead, so "who is talking" indicators work at any distance.
+##   Loudness is unchanged: the filter only drops audio that would play at zero volume. Off: `--voice-no-cull`.
 # WHY: voices were too quiet in playtests and were fixed (MIC_GAIN, full/silent distance, max_distance = 0).
 # CONTRACT: do not lower MIC_GAIN, full_volume_distance or silent_distance, or re-enable max_distance, without the user.
 
@@ -62,6 +66,10 @@ const JITTER_MAX_QUEUE := 0.30 # TUNE seconds above target; older audio is dropp
 const FADE_IN_FRAMES := 64
 const PLC_MAX := 4 # TUNE: concealed chunks in a row (80 ms) before skipping ahead to the next real audio
 const PLC_DECAY := 0.55 # TUNE: gain per concealed chunk
+const EAR_INTERVAL := 0.1 # s between range checks on the listener
+const EAR_MARGIN := 10.0 # TUNE: m beyond the silent distance where audio starts arriving (covers running + lag)
+const EAR_KEEP := 6.0 # m extra before it stops again (no flicker at the edge)
+const PRESENCE_EVERY := 5 # chunks (100 ms) between presence packets to peers out of range
 const GEN_LENGTH := 0.5 ## AudioStreamGenerator buffer seconds
 
 ## Tunable falloff: full volume inside full_volume_distance, silent at silent_distance (gentle quadratic fade between).
@@ -102,6 +110,11 @@ var listener: Node3D ## local player; distances are measured from here
 var _speakers := {} ## peer_id -> {player, node, rate, last, queue, queued, buffering, fade, bus} (HUD reads `last`)
 var _groups := {} ## peer_id -> StringName voice group
 var _effects := {} ## peer_id -> {preset, strength}
+var cull_by_range := true ## S24: false = send every packet to everyone
+var packets_culled := 0 ## S24: audio packets not sent because that listener was out of range (diagnostics/tests)
+var _ears := {} ## speaker side: peer_id -> [listener group, bit mask of audible reaches]; missing = send everything
+var _ear_sent := {} ## listener side: peer_id -> what we last told that speaker
+var _ear_left := 0.0
 var _tx_bytes := 0
 var _rx_bytes := 0
 var _stat_timer := 0.0
@@ -128,6 +141,7 @@ func _ready() -> void:
 	_forced_reach = int(NetworkManager.args.get("voice-reach", -1))
 	use_compression = not NetworkManager.args.has("voice-raw")
 	use_fec = not NetworkManager.args.has("voice-no-fec")
+	cull_by_range = not NetworkManager.args.has("voice-no-cull")
 	var lp := AudioStreamPlayer.new()
 	lp.name = "LoopbackPlayer"
 	add_child(lp)
@@ -292,10 +306,16 @@ func _apply_effect(peer_id: int) -> void:
 func _on_session_ended(_reason: String) -> void:
 	clear_speaker_effects()
 	_groups.clear()
+	_reach.clear()
+	_ears.clear()
+	_ear_sent.clear()
 
 
 func _on_peer_left(peer_id: int) -> void:
 	_effects.erase(peer_id)
+	_reach.erase(peer_id)
+	_ears.erase(peer_id)
+	_ear_sent.erase(peer_id)
 	_groups.erase(peer_id)
 
 
@@ -342,6 +362,7 @@ func _process(delta: float) -> void:
 		local_speaking = false
 
 	_update_speakers(now)
+	_update_ears(delta)
 	_pump_jitter()
 	_stat_timer += delta
 	if _stat_timer >= 1.0:
@@ -468,14 +489,21 @@ func _send(data: PackedByteArray, codec: int, gained: PackedFloat32Array) -> voi
 		_receive(_loop_sp, seq, _decode(data, codec), red)
 	if NetworkManager.is_in_session():
 		var reach := _forced_reach if _forced_reach >= 0 else local_reach
-		_voice_packet.rpc(seq, data, codec, red, String(get_voice_group(multiplayer.get_unique_id())), reach)
+		var group := get_voice_group(multiplayer.get_unique_id())
+		for peer in multiplayer.get_peers():
+			if can_peer_hear(peer, group, reach):
+				_voice_packet.rpc_id(peer, seq, data, codec, red, String(group), reach)
+			else:
+				packets_culled += 1
+				if seq % PRESENCE_EVERY == 0:
+					_voice_presence.rpc_id(peer, String(group), reach)
 		packets_sent += 1
 		_tx_bytes += data.size() + red.size() + 6
 
 
 # ---------------------------------------------------------------- receive / playback
 
-# NET: sender -> everyone. UNRELIABLE (not ordered): the receiver reorders by `seq` itself.
+# NET: sender -> every peer in range (see can_peer_hear). UNRELIABLE (not ordered): the receiver reorders by `seq` itself.
 # `red` = encode_redundant() of chunk seq-1 (empty if FEC is off or seq-1 was not speech).
 @rpc("any_peer", "call_remote", "unreliable", 2)
 func _voice_packet(seq: int, data: PackedByteArray, codec: int, red: PackedByteArray, group: String = "alive",
@@ -483,17 +511,93 @@ func _voice_packet(seq: int, data: PackedByteArray, codec: int, red: PackedByteA
 	packets_received += 1
 	_rx_bytes += data.size() + red.size() + 6
 	var sender := multiplayer.get_remote_sender_id()
-	_groups[sender] = StringName(group) # the sender's own group travels with its packets
-	reach = clampi(reach, 0, REACH_SCALE.size() - 1)
-	if int(_reach.get(sender, 0)) != reach:
-		print("[Voice] %d reach %d" % [sender, reach])
-	_reach[sender] = reach
+	_note_speaker(sender, group, reach)
 	var sp: Dictionary = _speakers.get(sender, {})
 	if sp.is_empty():
 		return
 	if rule_scale(StringName(group), get_voice_group(multiplayer.get_unique_id())) <= 0.0:
 		return # muted by the rule table: skip decoding
 	_receive(sp, seq, _decode(data, codec), red)
+
+
+# The sender's own group and reach travel with every packet.
+func _note_speaker(sender: int, group: String, reach: int) -> void:
+	_groups[sender] = StringName(group)
+	reach = clampi(reach, 0, REACH_SCALE.size() - 1)
+	if int(_reach.get(sender, 0)) != reach:
+		print("[Voice] %d reach %d" % [sender, reach])
+	_reach[sender] = reach
+
+
+# ---------------------------------------------------------------- S24 range filter
+
+# NET: speaker -> a peer too far away to hear it: "I'm talking" (HUD, mouth, shout rings), no audio.
+@rpc("any_peer", "call_remote", "unreliable", 2)
+func _voice_presence(group: String, reach: int) -> void:
+	var sender := multiplayer.get_remote_sender_id()
+	_note_speaker(sender, group, reach)
+	if _speakers.has(sender):
+		_speakers[sender]["last"] = Time.get_ticks_msec() / 1000.0
+
+
+# NET: listener -> one speaker, when it changes: our voice group and which of the speaker's reaches we could hear.
+@rpc("any_peer", "call_remote", "reliable", 2)
+func _rpc_ear(group: String, mask: int) -> void:
+	_ears[multiplayer.get_remote_sender_id()] = [StringName(group), mask]
+
+
+## Speaker side: should `peer` get our audio when we talk in `group` at `reach`? True when unsure.
+func can_peer_hear(peer: int, group: StringName, reach: int) -> bool:
+	if not cull_by_range or not _ears.has(peer):
+		return true
+	var ear: Array = _ears[peer]
+	var scale := rule_scale(group, ear[0])
+	if scale <= 0.0:
+		return false # the rule table mutes us for them
+	if not is_equal_approx(scale, 1.0):
+		return true # heard everywhere (RULE_GLOBAL) or a custom range
+	return int(ear[1]) & (1 << reach) != 0
+
+
+## Listener side: bit r is set when a speaker `distance` m away could be heard at reach r. `before` = the last mask
+## (a reach that was on stays on a little longer).
+func ear_mask(distance: float, before: int) -> int:
+	var mask := 0
+	for r in REACH_SCALE.size():
+		var limit := silent_distance * REACH_SCALE[r] * listener_range_mult + EAR_MARGIN
+		if before & (1 << r):
+			limit += EAR_KEEP
+		if distance <= limit:
+			mask |= 1 << r
+	return mask
+
+
+func _update_ears(delta: float) -> void:
+	_ear_left -= delta
+	if _ear_left > 0.0 or not cull_by_range or not NetworkManager.is_in_session():
+		return
+	_ear_left = EAR_INTERVAL
+	var from := _listening_position()
+	if not from.is_finite():
+		return
+	var group := get_voice_group(multiplayer.get_unique_id())
+	for id in multiplayer.get_peers():
+		var sp: Dictionary = _speakers.get(id, {})
+		if sp.is_empty() or not is_instance_valid(sp["node"]) or not (sp["node"] as Node3D).is_inside_tree():
+			continue
+		var before: Array = _ear_sent.get(id, [&"", 0])
+		var ear := [group, ear_mask((sp["node"] as Node3D).global_position.distance_to(from), int(before[1]))]
+		if ear != before:
+			_ear_sent[id] = ear
+			_rpc_ear.rpc_id(id, String(group), int(ear[1]))
+
+
+# Where we hear from (the `listener`, else the camera), or INF if there is neither.
+func _listening_position() -> Vector3:
+	if is_instance_valid(listener) and listener.is_inside_tree():
+		return listener.global_position
+	var cam := get_viewport().get_camera_3d()
+	return cam.global_position if cam else Vector3.INF
 
 
 ## Any codec -> mono floats. Empty on failure. (Codec.STEAM is no longer sent and decodes to nothing.)
@@ -664,14 +768,9 @@ func _pcm_to_frames(mono: PackedFloat32Array) -> PackedVector2Array:
 
 
 func _update_speakers(now: float) -> void:
-	var from: Vector3
-	if is_instance_valid(listener) and listener.is_inside_tree():
-		from = listener.global_position
-	else:
-		var cam := get_viewport().get_camera_3d()
-		if cam == null:
-			return
-		from = cam.global_position
+	var from := _listening_position()
+	if not from.is_finite():
+		return
 	var listener_group := get_voice_group(multiplayer.get_unique_id() if NetworkManager.is_in_session() else 1)
 	for id in _speakers:
 		var sp: Dictionary = _speakers[id]

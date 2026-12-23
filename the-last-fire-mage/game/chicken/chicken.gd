@@ -1,8 +1,9 @@
 class_name Chicken
 extends CharacterBody3D
 ## One chicken. Owner: S06. Lives under ChickenManager/$Chickens, spawned by its MultiplayerSpawner.
-## NET: server simulates (authority 1); clients only display synced state ($Sync: position, rotation,
-## state, carrier_id, is_hidden) and play clucks/pecking locally from `state`.
+## NET: server simulates (authority 1); clients only display synced state ($Sync: state, carrier_id, is_hidden; the
+## position only at spawn) and play clucks/pecking locally from `state`. S24: movement arrives in ChickenManager's
+## batch (`net_push`) and is smoothed; while carried nothing is sent, every peer uses its own carrier's hands.
 ## Behaviour (server): IDLE (pecking) -> WANDER to a random reachable point (NavigationAgent3D on the map's
 ## navmesh via NavigationServer3D.map_get_path; straight line if the map has none) -> IDLE ...; FLEE away from living players within
 ## `tuning.flee_radius`. AIR after a drop/throw until it lands.
@@ -56,6 +57,7 @@ var _cluck_left := 0.0
 var _peck_t := 0.0
 var _path := PackedVector3Array()
 var _path_i := 0
+var _motion := SnapshotBuffer.new() # clients: received positions while loose
 
 @onready var health: Health = $Health
 @onready var cluck: AudioStreamPlayer3D = $Cluck
@@ -85,6 +87,8 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	_update_cluck(delta)
 	_update_look(delta)
+	if carrier_id != 0 or gull_id != 0:
+		_motion.drop_older_than(0.3) # WHY: a drop must not slide back to where it was picked up
 	if gull_id != 0:
 		_follow_gull()
 		return
@@ -93,9 +97,19 @@ func _physics_process(delta: float) -> void:
 		return
 	if disguising:
 		_end_disguise()
-	if not Net.is_server(self) or not health.is_alive or is_hidden:
+	if not Net.is_server(self):
+		if _motion.sample():
+			position = _motion.position
+			rotation = Vector3(0.0, _motion.yaw, 0.0)
+		return
+	if not health.is_alive or is_hidden:
 		return
 	_simulate(delta)
+
+
+## NET: client. A position from the server's batch (`t` = server clock, seconds). ChickenManager calls it.
+func net_push(t: float, pos: Vector3, yaw: float) -> void:
+	_motion.push(t, pos, yaw)
 
 
 # ------------------------------------------------------------------ server simulation

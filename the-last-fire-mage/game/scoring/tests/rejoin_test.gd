@@ -36,9 +36,15 @@ func _host() -> void:
 	match_system.start_round(bot)
 	await _until(func() -> bool: return match_system.phase == Enums.Phase.HUNT, 30.0)
 	print("[TEST] round running")
-	var bob := await _wait_named("Bob", 0)
-	_check(bob != 0 and await _until(func() -> bool: return not multiplayer.get_peers().has(bob), 10.0),
+	# FIX(S24, Claude): refused before registering now, so watch the raw connection and check nobody saw him.
+	var bob_known := [false]
+	NetworkManager.player_registered.connect(func(_id: int, who: String) -> void:
+		if who == "Bob":
+			bob_known[0] = true)
+	var came := await _until(func() -> bool: return multiplayer.get_peers().size() == 2, 40.0) # Ann + Bob
+	_check(came and await _until(func() -> bool: return multiplayer.get_peers().size() == 1, 10.0),
 		"late joiner refused while the round runs")
+	_check(not bob_known[0] and not NetworkManager.player_names.values().has("Bob"), "refused joiner was never registered")
 	print("[TEST] REJOIN %s (%d)" % ["PASSED" if _fails == 0 else "FAILED", _fails])
 	get_tree().quit(0 if _fails == 0 else 1)
 

@@ -3,7 +3,7 @@
 # at ~7 s (all 3 connected) every process prints what it sees and we check all 3 players are where expected.
 # Usage: tools/tests/net_test.sh        (env GODOT=/path/to/Godot to override the binary)
 set -u
-GODOT="${GODOT:-/Users/santofothergill/Downloads/Godot.app/Contents/MacOS/Godot}"
+GODOT="${GODOT:-/Applications/Godot.app/Contents/MacOS/Godot}"
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 PROJ="$ROOT/the-last-fire-mage"
 OUT="${OUT:-$(mktemp -d -t lastmage_nettest)}"

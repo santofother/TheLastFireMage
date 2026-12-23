@@ -17,7 +17,7 @@ Openings and terrain use world collision layer 1. Doors are 1.14 m wide and 1.76
 From the village checkout:
 
 ```sh
-GODOT="${GODOT:-/Users/santofothergill/Downloads/Godot.app/Contents/MacOS/Godot}"
+GODOT="${GODOT:-/Applications/Godot.app/Contents/MacOS/Godot}"
 "$GODOT" --headless --path the-last-fire-mage --script ../tools/map/generate.gd -- --no-steam
 bash tools/run_tests.sh
 python3 tools/map/draw_plan.py ../village-brainstorm/layout-a-v7.svg

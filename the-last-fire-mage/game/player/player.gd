@@ -47,7 +47,10 @@ var is_bot := false
 # NET: owner peer writes; every peer applies. Values are clamped because they come from clients.
 var villager_skin := 0:
 	set(value):
-		villager_skin = VillagerSkins.clamp_id(value)
+		value = VillagerSkins.clamp_id(value)
+		if value == villager_skin:
+			return
+		villager_skin = value
 		if is_node_ready():
 			_villager_visual.set_skin(villager_skin)
 ## Current role (Enums.Role). Change only through `set_role()`.
@@ -103,9 +106,11 @@ var is_airborne := false
 ## Replicated: metres the feet are currently pulled up by a mid-air crouch (0 = not tucked).
 # NET: owner peer writes; every peer sizes its capsule and offsets its visuals from it.
 var air_tuck_lift := 0.0
-## Replicated movement snapshot [send_time, px, py, pz, qx, qy, qz, qw]. Owner writes it every physics tick.
+## Replicated movement snapshot [send_time, px, py, pz, qx, qy, qz, qw, stance, tuck]. Owner writes it every physics tick.
 # NET: owner peer writes; remote peers buffer and interpolate (see _net_interpolate). CONTRACT: this replaces
-# the old raw `position`/`rotation` replication; don't add those back to Sync.
+# the old raw `position`/`rotation` replication; don't add those back to Sync. S24: `stance` packs the flags and
+# `villager_skin` (see _pack_stance), `tuck` = air_tuck_lift. WHY packed: 8 bytes instead of 7
+# separate properties, and every snapshot repeats them, so a lost packet or a late join heals by itself.
 var net_state := PackedFloat32Array():
 	set = _set_net_state
 ## Vertical offset for the character model: keeps the head still during a tuck and smooths step-ups.
@@ -478,17 +483,34 @@ func _physics_process(delta: float) -> void:
 	_physics_step(delta)
 	if is_multiplayer_authority():
 		net_state = PackedFloat32Array([_net_now(), position.x, position.y, position.z,
-			quaternion.x, quaternion.y, quaternion.z, quaternion.w])
+			quaternion.x, quaternion.y, quaternion.z, quaternion.w, _pack_stance(), air_tuck_lift])
 
 
 static func _net_now() -> float:
 	return Time.get_ticks_usec() / 1000000.0
 
 
+func _pack_stance() -> float:
+	return float(int(is_crouching) | int(is_mantling) << 1 | int(is_tumbling) << 2 | int(is_sprinting) << 3
+		| int(is_airborne) << 4 | villager_skin << 5)
+
+
+# NET: remote peers. Everything in the snapshot that isn't smoothed.
+func _apply_stance(v: PackedFloat32Array) -> void:
+	var bits := int(v[8])
+	is_crouching = bits & 1 != 0
+	is_mantling = bits & 2 != 0
+	is_tumbling = bits & 4 != 0
+	is_sprinting = bits & 8 != 0
+	is_airborne = bits & 16 != 0
+	villager_skin = bits >> 5
+	air_tuck_lift = v[9]
+
+
 # NET: remote peers. Called by Sync for every received snapshot.
 func _set_net_state(v: PackedFloat32Array) -> void:
 	net_state = v
-	if v.size() < 8 or is_multiplayer_authority():
+	if v.size() < 10 or is_multiplayer_authority():
 		return
 	var t := v[0]
 	var pos := Vector3(v[1], v[2], v[3])
@@ -496,6 +518,7 @@ func _set_net_state(v: PackedFloat32Array) -> void:
 	if not is_inside_tree():
 		position = pos # spawn state
 		quaternion = q
+		_apply_stance(v)
 		return
 	# Min-filtered clock offset: tracks the fastest delivery; drifts up slowly if the route gets slower.
 	var off := _net_now() - t
@@ -512,6 +535,7 @@ func _set_net_state(v: PackedFloat32Array) -> void:
 			_snaps.clear() # teleport: jump there instead of sliding across the map
 			position = pos
 			quaternion = q
+	_apply_stance(v)
 	_snaps.append([t, pos, q])
 	if _snaps.size() > 32:
 		_snaps.pop_front()
@@ -523,6 +547,13 @@ func net_position() -> Vector3:
 	if is_multiplayer_authority() or _snaps.is_empty():
 		return global_position
 	return get_parent().global_transform * (_snaps[_snaps.size() - 1][1] as Vector3)
+
+
+## Newest known facing (unit, flat or not as the body is): same idea as `net_position()`.
+func net_forward() -> Vector3:
+	if is_multiplayer_authority() or _snaps.is_empty():
+		return -global_basis.z
+	return -Basis(_snaps[_snaps.size() - 1][2] as Quaternion).z
 
 
 ## Render remote players NET_INTERP_DELAY behind the newest data, interpolating between snapshots.

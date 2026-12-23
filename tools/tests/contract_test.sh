@@ -2,7 +2,7 @@
 # Headless S02 contract test: boots main.tscn in one process, hosts ENet, checks the shared contracts
 # (systems, InputMap, map markers, player API, tuning overrides, Health events). Expects CONTRACT PASSED.
 set -u
-GODOT="${GODOT:-/Users/santofothergill/Downloads/Godot.app/Contents/MacOS/Godot}"
+GODOT="${GODOT:-/Applications/Godot.app/Contents/MacOS/Godot}"
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 LOG="$(mktemp -t lastmage_contract)"
 PORT="${PORT:-$(( 20000 + RANDOM % 20000 ))}" # WHY: random so parallel sessions can test at the same time

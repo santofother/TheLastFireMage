@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # S03: scripted PlayerInput drives the real controller against physics fixtures.
 set -u
-GODOT="${GODOT:-/Users/santofothergill/Downloads/Godot.app/Contents/MacOS/Godot}"
+GODOT="${GODOT:-/Applications/Godot.app/Contents/MacOS/Godot}"
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 LOG="$(mktemp -t lastmage_movement)"
 # FIX(S14, Codex): Leave enough process frames for the added roof landings.

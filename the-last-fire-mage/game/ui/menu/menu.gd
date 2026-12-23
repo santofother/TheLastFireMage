@@ -168,7 +168,8 @@ func _on_session_ended(reason: String) -> void:
 func _on_lobby_list(lobbies: Array) -> void:
 	_lobby_list.clear()
 	for l in lobbies:
-		var i := _lobby_list.add_item("%s  (%d players)" % [l["name"], l["members"]])
+		var i := _lobby_list.add_item("%s  (%d players)%s" % [l["name"], l["members"],
+			"" if l.get("same_build", true) else "  ·  different version"])
 		_lobby_list.set_item_metadata(i, l["id"])
 
 

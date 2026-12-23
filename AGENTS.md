@@ -97,8 +97,8 @@ obvious.
 - `build/`: export output (gitignored)
 
 ## Commands
-Godot binary: `$GODOT`, default `/Users/santofothergill/Downloads/Godot.app/Contents/MacOS/Godot`
-(if the user moves it to `/Applications`, update this line and `tools/*.sh`).
+Godot binary: `$GODOT`, default `/Applications/Godot.app/Contents/MacOS/Godot`
+(if the user moves it, update this line and `tools/*.sh`).
 - Import (first run in a new worktree, and after adding files): `$GODOT --headless --path the-last-fire-mage --import`
 - Headless network test (host + 2 clients, position sync + synthetic voice): `tools/tests/net_test.sh` → `NET TEST PASSED`
 - Export: `$GODOT --headless --path the-last-fire-mage --export-debug "Windows Desktop" ../build/windows/TheLastFireMage.exe`

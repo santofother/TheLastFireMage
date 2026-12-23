@@ -4,7 +4,7 @@ extends Node3D
 ## Implements the CARRYABLE interface of the interact system (ARCHITECTURE §Interact), so pick up / drop /
 ## throw come from S10. Kinds: &"bucket" (stun + puts out Ignite), &"pot" (short stagger), &"net" (area stun:
 ## opens where it hits or lands and stuns + slows every mage within `net_radius`).
-## NET: server simulates (authority 1); clients show synced state ($Sync: position, state, carrier_id).
+## NET: server simulates (authority 1); clients show synced state ($Sync: net_pos, state, carrier_id).
 ## Spawned by CounterplayManager's MultiplayerSpawner (data: name, pos, kind, break_chance).
 ## Flight (server): ballistic, swept against the mage (-> manager applies the effect, item breaks) and the
 ## world. On world impact it breaks with probability `break_chance` (dead-area items 0.9), else stays. A dead
@@ -37,6 +37,9 @@ var carrier_id := 0
 var break_chance := 0.0
 ## Peer id of whoever threw it last (stun cooldown source).
 var thrower_id := 0
+## S24: where this lies or flies while nobody carries it (synced on change). Not updated while carried, so the
+## network never fights the carrier's hands. INF until the server set it.
+var net_pos := Vector3.INF
 var velocity := Vector3.ZERO
 var home := Vector3.ZERO
 var _thrown := false # NET: server. In flight from a throw (not a plain drop); a net opens where it lands.
@@ -103,9 +106,17 @@ func _physics_process(delta: float) -> void:
 			var socket := carrier.get(&"carry_socket") as Node3D
 			global_transform = socket.global_transform if socket else carrier.global_transform
 		return
-	if state != State.AIR or not Net.is_server(self):
-		return
-	_fly(delta)
+	if state == State.AIR and Net.is_server(self):
+		_fly(delta)
+	_sync_loose(delta)
+
+
+# S24: loose motion. The server publishes its position; clients glide to it (and jump when it is far away).
+func _sync_loose(delta: float) -> void:
+	if Net.is_server(self):
+		net_pos = position
+	elif net_pos.is_finite() and not position.is_equal_approx(net_pos):
+		position = net_pos if position.distance_to(net_pos) > 4.0 else position.lerp(net_pos, 1.0 - exp(-18.0 * delta))
 
 
 func _fly(delta: float) -> void: # NET: server only
@@ -303,6 +314,7 @@ func on_dropped(pos: Vector3, impulse: Vector3) -> void:
 	helper_id = 0
 	_speed_sent = -1.0
 	global_position = pos
+	net_pos = position # WHY: must travel in the same update as carrier_id = 0
 	velocity = impulse
 	state = State.AIR
 	_thrown = not impulse.is_zero_approx()
