@@ -225,7 +225,7 @@ func _place_carry_socket() -> void:
 	forward.y = 0.0
 	if forward.length_squared() > 0.0001:
 		forward = forward.normalized()
-		var ahead := (socket - _player.global_position).dot(forward)
+		var ahead := (socket - _player.visual_position()).dot(forward) # FIX(S25, Claude): the drawn body
 		var need := _player.tuning.radius + CARRY_CLEARANCE
 		if ahead < need:
 			socket += forward * (need - ahead)

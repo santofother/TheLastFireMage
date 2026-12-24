@@ -319,13 +319,14 @@ func carry_point(carrier: Player) -> Vector3:
 	var point := carrier.carry_socket.global_position + Vector3.UP * _tuning().carry_lift
 	# FIX(S17, Claude): P1 "held things phase through the body". The hands are ~0.35 m ahead, so a held body
 	# (0.3 m capsule) sat half inside the carrier. Push it out until the two capsules just clear.
-	var forward := point - carrier.global_position
+	var body := carrier.visual_position() # FIX(S25, Claude): the hands follow the drawn body between ticks
+	var forward := point - body
 	forward.y = 0.0
 	if forward.length_squared() < 0.0001:
 		forward = -carrier.global_basis.z
 	forward = forward.normalized()
 	var need := carrier.tuning.radius + _player.tuning.radius + HELD_GAP
-	var ahead := (point - carrier.global_position).dot(forward)
+	var ahead := (point - body).dot(forward)
 	if ahead < need:
 		point += forward * (need - ahead)
 	return point

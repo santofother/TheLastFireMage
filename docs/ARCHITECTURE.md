@@ -64,6 +64,12 @@ live in `game/<sys>/tests/` (scenes) + `tools/tests/<sys>_test.sh` (runner).
 - S24, hit checks: use `Player.net_position()` / `net_forward()` for the attacker and `MageAbilities._seen_position()`
   (`PositionHistory`, rewound by ping + 0.1 s, at most `MAX_REWIND` 0.3 s) for targets; never the smoothed
   `global_position` of a remote player.
+- S25, drawn vs real position (local human only): the camera, model and effects glide between physics ticks
+  (`TickSmoother`, `Player._shift_view`), and the shift is undone before each tick. Gameplay uses `global_position`;
+  anything that must line up with the drawn body in `_process` uses `Player.visual_position()`. Carried things follow
+  `carry_socket` in `_process` too, with `process_priority = 1`. Mouse look is applied per drawn frame, not via
+  `input.look_delta` (that is for bots and `input_driver`s).
+- S25, UI: hidden panels do no work during a round, and theme overrides are set only when they change (each one lays the UI out again).
 - S24, joining: `NetworkManager.join_gate` (set by MatchManager) refuses before `player_registered`, so a refused peer
   is never spawned. Steam lobbies carry the `build` id and close to newcomers when `late_join` is off mid-round.
 - S24, voice: speakers send audio only to peers who could hear it (`_rpc_ear` from each listener) and a small

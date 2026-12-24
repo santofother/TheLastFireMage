@@ -21,6 +21,7 @@ var poop_ready_in := 0.0
 var net_state := PackedFloat32Array():
 	set = _set_net_state
 var _motion := SnapshotBuffer.new() # other peers: received positions
+var _smooth := TickSmoother.new() # own gull: the drawn bird between physics ticks
 @onready var camera: Camera3D = $CameraRig/Camera
 var _yaw := 0.0
 var _pitch := -0.35
@@ -43,7 +44,7 @@ func _tuning() -> SpectatorTuning:
 
 ## True when this is the local player's own seagull and it is the active view.
 func is_local_view() -> bool:
-	return is_multiplayer_authority() and camera.current
+	return multiplayer.has_multiplayer_peer() and is_multiplayer_authority() and camera.current
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -88,7 +89,18 @@ func _physics_process(delta: float) -> void:
 	global_position.y = clampf(global_position.y, t.gull_min_height, t.gull_max_height)
 	rotation = Vector3(0.0, _yaw, 0.0)
 	net_state = PackedFloat32Array([Time.get_ticks_usec() / 1000000.0, position.x, position.y, position.z, _yaw])
+	_smooth.tick(global_position)
 	_place_camera()
+
+
+# S25: look and glide every drawn frame for the player flying this gull. The body itself stays put between ticks.
+func _process(_delta: float) -> void:
+	if not is_local_view():
+		return
+	_place_camera()
+	var shift := _smooth.offset()
+	($CameraRig as Node3D).position = global_basis.inverse() * shift
+	($Model as Node3D).position = global_basis.inverse() * shift
 
 
 func _set_net_state(v: PackedFloat32Array) -> void: # NET: Sync calls it on the other peers

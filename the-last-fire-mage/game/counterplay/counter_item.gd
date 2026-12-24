@@ -55,6 +55,7 @@ var _speed_sent := -1.0 # NET: server. Last carry speed sent to the carrier (so 
 
 func _ready() -> void:
 	add_to_group(&"counter_items")
+	process_priority = 1 # WHY: after the carrier's visual has placed the hands
 	if home == Vector3.ZERO:
 		home = global_position
 	var area := $Interactable as Interactable
@@ -64,6 +65,8 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
+	if carrier_id != 0 and state == State.CARRIED:
+		_follow_hands()
 	if (kind == &"bucket" or kind == &"tub") and (_water != null) != filled:
 		_show_water()
 	var held_by_ghost := state == State.CARRIED and carrier_id == 0
@@ -91,6 +94,14 @@ func throw_by_ghost(from: Vector3, impulse: Vector3) -> void:
 	_thrown = true
 
 
+# S25: called every physics tick and every drawn frame while carried.
+func _follow_hands() -> void:
+	var carrier := Players.get_player(carrier_id) as Node3D
+	if carrier:
+		var socket := carrier.get(&"carry_socket") as Node3D
+		global_transform = socket.global_transform if socket else carrier.global_transform
+
+
 func _physics_process(delta: float) -> void:
 	if carrier_id != 0 and state == State.CARRIED:
 		var carrier := Players.get_player(carrier_id) as Node3D
@@ -102,9 +113,7 @@ func _physics_process(delta: float) -> void:
 			if kind == &"tub":
 				_server_check_helper(carrier)
 			_server_send_speed(carrier)
-		if carrier:
-			var socket := carrier.get(&"carry_socket") as Node3D
-			global_transform = socket.global_transform if socket else carrier.global_transform
+		_follow_hands()
 		return
 	if state == State.AIR and Net.is_server(self):
 		_fly(delta)

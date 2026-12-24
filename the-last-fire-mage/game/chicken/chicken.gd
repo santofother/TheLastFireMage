@@ -69,6 +69,8 @@ static var _cluck_stream: AudioStreamWAV
 
 
 func _ready() -> void:
+	process_priority = 1 # WHY: after the carrier's visual has placed the hands
+	set_process(false)
 	if tuning == null:
 		tuning = Tuning.load_tuning("res://game/chicken/tuning_chicken.tres", "chicken") as ChickenTuning
 	health.max_hp = tuning.max_hp
@@ -84,7 +86,14 @@ func _ready() -> void:
 	_apply_hidden_look()
 
 
+# S25: a carried chicken follows the hands every drawn frame (switched on by _physics_process while carried).
+func _process(_delta: float) -> void:
+	if carrier_id != 0 and gull_id == 0:
+		_follow_carrier()
+
+
 func _physics_process(delta: float) -> void:
+	set_process(carrier_id != 0)
 	_update_cluck(delta)
 	_update_look(delta)
 	if carrier_id != 0 or gull_id != 0:
@@ -295,7 +304,8 @@ func _follow_carrier() -> void:
 		var t: Variant = carrier.get(&"tuning")
 		var h: float = t.height if t else 1.0
 		var y := 0.0 if disguising else h + 0.02
-		global_transform = Transform3D(Basis(Vector3.UP, carrier.global_rotation.y), carrier.global_position + Vector3.UP * y)
+		var at: Vector3 = (carrier as Player).visual_position() if carrier is Player else carrier.global_position
+		global_transform = Transform3D(Basis(Vector3.UP, carrier.global_rotation.y), at + Vector3.UP * y)
 		velocity = Vector3.ZERO
 		return
 	var socket := carrier.get(&"carry_socket") as Node3D

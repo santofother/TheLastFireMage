@@ -40,6 +40,7 @@ session: reason) · DONE (on main, date) · BLOCKED (reason)
 | S21 | Whole ideas backlog in one session (I01–I30, parkour v2) | 4 | DONE (2026-12-07) | s21-backlog; S21b leftovers in the handoff |
 | S21b | S21 leftovers: setting presets, death ragdoll, wells + two-person tub | 4 | DONE (2026-12-08) | s21-backlog; handoff `docs/handoffs/S21b.md` |
 | S22 | Art pipeline (concept art, style sheet, house kit, VFX) | 5 | DONE 2026-12-08 | s22-art (worktree `.claude/worktrees/s22`); handoff `docs/handoffs/S22.md` |
+| S25 | Camera + UI smoothness (review group 3, no graphics changes) | 3 | DONE (2026-12-23) | s25-smoothness; handoff `docs/handoffs/S25.md` |
 | S24 | Multiplayer fixes + bandwidth (from the 2026-12-23 review) | 5 | DONE (2026-12-23) | s24-net-fixes; handoff `docs/handoffs/S24.md` |
 | S23 | Release prep (Steam app id, store page, signing) | 6 | TODO | after S21; needs the user's accounts |
 

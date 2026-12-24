@@ -18,6 +18,7 @@ var net_pos := Vector3.INF
 
 func _ready() -> void:
 	add_to_group(&"boat_parts")
+	process_priority = 1 # WHY: after the carrier's visual has placed the hands
 	if home == Vector3.ZERO:
 		home = global_position
 	var area := $Interactable as Interactable
@@ -31,6 +32,16 @@ func _physics_process(delta: float) -> void:
 		rotation = Vector3.ZERO
 		_sync_loose(delta)
 		return
+	_follow_hands()
+
+
+# S25: called every physics tick and every drawn frame while carried.
+func _process(_delta: float) -> void:
+	if carrier_id != 0:
+		_follow_hands()
+
+
+func _follow_hands() -> void:
 	var carrier := Players.get_player(carrier_id) as Node3D
 	if carrier:
 		var socket := carrier.get(&"carry_socket") as Node3D

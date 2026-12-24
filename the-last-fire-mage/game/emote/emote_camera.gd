@@ -106,7 +106,7 @@ func _process(delta: float) -> void:
 
 
 func _look_target() -> Vector3:
-	return _player.global_position + Vector3.UP * _player.tuning.height * LOOK_HEIGHT
+	return _player.visual_position() + Vector3.UP * _player.tuning.height * LOOK_HEIGHT # FIX(S25, Claude): no shake between ticks
 
 
 func _front_position(target: Vector3) -> Vector3:

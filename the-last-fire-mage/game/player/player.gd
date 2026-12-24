@@ -152,6 +152,10 @@ var _stun_left := 0.0
 var _speed_mods: Dictionary = {} # StringName source -> float
 var _knockback := Vector3.ZERO
 var _pending_look := Vector2.ZERO
+var _body_smooth := TickSmoother.new() # S25, local human only: the drawn body between physics ticks
+var _view_smooth := TickSmoother.new() # same for the camera rig (its height steps differ from the body's)
+var _near_probe: SphereShape3D # just in front of the drawn camera (see _fit_camera)
+var _shifted: Array = [] # [node, base position, shifted position] while a drawn-frame shift is applied
 var _default_layer := 0
 var _snaps: Array = [] # remote only: [sender_time, position, quaternion], oldest first
 var _clock_offset := INF # remote only: local clock - sender clock (+ fastest latency seen), min-filtered
@@ -477,10 +481,112 @@ func _unhandled_input(event: InputEvent) -> void:
 		_pending_look += event.relative * tuning.mouse_sensitivity
 
 
+# S25: every drawn frame. Physics ticks alone left the view standing still in most frames of a 144 Hz screen.
+func _process(_delta: float) -> void:
+	if not multiplayer.has_multiplayer_peer(): # WHY: the session ended; asking for authority logs an error every frame
+		return
+	if not is_multiplayer_authority():
+		_net_interpolate()
+	elif is_local():
+		_apply_mouse_look()
+		_shift_view()
+
+
+# The mouse turns the body and camera at once; the next physics tick moves, aims and syncs with that facing.
+func _apply_mouse_look() -> void:
+	var look := _pending_look
+	_pending_look = Vector2.ZERO
+	if look == Vector2.ZERO or input_driver != null:
+		return
+	if can_control() or carried_by_id != 0 or is_flopping: # held and limp players may still look around
+		rotate_y(-look.x)
+		camera_rig.rotation.x = clampf(camera_rig.rotation.x - look.y, tuning.pitch_min, tuning.pitch_max)
+
+
+## Where this player is drawn right now. Same as global_position except for the local player between physics
+## ticks. For things that must line up with the drawn body; gameplay uses global_position.
+func visual_position() -> Vector3:
+	return global_position + _body_smooth.offset() if not _shifted.is_empty() else global_position
+
+
+# Shifts what is drawn (camera, model, effects), never the body itself.
+# CONTRACT: _unshift_view() undoes it before each physics tick, so gameplay code only sees real positions.
+func _shift_view() -> void:
+	_unshift_view()
+	var to_local := global_basis.inverse()
+	var body_shift := to_local * _body_smooth.offset()
+	_shift(camera_rig, to_local * _view_smooth.offset())
+	for child in get_children():
+		if child is Node3D and child != camera_rig and not child is CollisionObject3D and not child is CollisionShape3D:
+			_shift(child, body_shift)
+	_fit_camera()
+
+
+# WHY: SpringArm3D only looks for walls on physics ticks. With the view turning and gliding in between, its last
+# length could put the camera inside a wall, so repeat its own cast (the camera's near-plane pyramid) from here.
+# No `margin`: without it this gives exactly the engine's length (checked over 1075 ticks), with it it doesn't.
+func _fit_camera() -> void:
+	_cast_camera()
+	if _camera_in_wall(): # WHY: right at a wall edge a few mm of glide matter; draw this frame at the real position
+		camera_rig.position = _shifted[0][1]
+		_shifted[0][2] = camera_rig.position
+		_cast_camera()
+
+
+func _cast_camera() -> void:
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape_rid = camera.get_pyramid_shape_rid()
+	query.transform = _spring.global_transform
+	query.motion = _spring.global_basis.z * _spring.spring_length
+	query.collision_mask = _spring.collision_mask
+	query.exclude = [get_rid()]
+	var safe := get_world_3d().direct_space_state.cast_motion(query)[0]
+	camera.position = Vector3(0.0, 0.0, _spring.spring_length * safe)
+
+
+func _camera_in_wall() -> bool:
+	if _near_probe == null:
+		_near_probe = SphereShape3D.new()
+		_near_probe.radius = 0.03
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = _near_probe
+	query.transform.origin = camera.global_position - camera.global_basis.z * (camera.near + 0.025)
+	query.collision_mask = _spring.collision_mask
+	query.exclude = [get_rid()]
+	return not get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
+
+
+func _shift(node: Node3D, by: Vector3) -> void:
+	var base := node.position
+	node.position = base + by
+	_shifted.append([node, base, node.position])
+
+
+func _unshift_view() -> void:
+	for entry: Array in _shifted:
+		if not is_instance_valid(entry[0]):
+			continue
+		# WHY per axis: whatever was set since then stands (a role change sets only the height, the visual places the
+		# whole carry socket), and the other axes must still lose their shift, or the camera stays off centre.
+		var node := entry[0] as Node3D
+		var now := node.position
+		for axis in 3:
+			if now[axis] == (entry[2] as Vector3)[axis]:
+				now[axis] = (entry[1] as Vector3)[axis]
+		node.position = now
+	_shifted.clear()
+
+
 func _physics_process(delta: float) -> void:
 	if not is_multiplayer_authority():
 		_net_interpolate() # before the child visuals sample our position this tick
+	elif is_local():
+		_unshift_view()
+		_apply_mouse_look()
 	_physics_step(delta)
+	if is_local():
+		_body_smooth.tick(global_position + Vector3.UP * visual_y_offset)
+		_view_smooth.tick(global_position + Vector3.UP * camera_rig.position.y)
 	if is_multiplayer_authority():
 		net_state = PackedFloat32Array([_net_now(), position.x, position.y, position.z,
 			quaternion.x, quaternion.y, quaternion.z, quaternion.w, _pack_stance(), air_tuck_lift])
@@ -1113,11 +1219,9 @@ func _read_input(delta: float) -> void:
 	if input_driver != null:
 		input_driver.fill_input(self, input, delta)
 	elif is_local() and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		input.fill_from_devices()
-		input.look_delta = _pending_look
+		input.fill_from_devices() # the mouse look was already applied (_apply_mouse_look)
 	else:
 		input.clear()
-	_pending_look = Vector2.ZERO
 	funk.capture_input(input)
 	if not can_control():
 		input.clear()

@@ -55,7 +55,9 @@ func _init(width := 760.0, dim := 0.0) -> void:
 func show_sheet(data: Dictionary) -> void:
 	text = String(data.get("text", ""))
 	_title.text = String(data.get("title", ""))
-	_title.add_theme_color_override(&"font_color", data.get("accent", UiStyle.GOLD))
+	var accent: Color = data.get("accent", UiStyle.GOLD)
+	if _title.get_theme_color(&"font_color") != accent: # S25: an override lays the card out again
+		_title.add_theme_color_override(&"font_color", accent)
 	_subtitle.text = String(data.get("subtitle", ""))
 	_subtitle.visible = not _subtitle.text.is_empty()
 	_note.text = String(data.get("note", ""))

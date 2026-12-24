@@ -52,6 +52,8 @@ var scoreboard: ScoreSheet
 var round_end: RoundEndPanel
 var _local: Node
 var _poll := 0.0
+var _marks_layout: Array = [] # S25: what the power meter's marks were last built from
+var _warning_size := 0
 
 func _enter_tree() -> void:
 	GameEvents.register_system(&"hud", self)
@@ -581,8 +583,9 @@ func _update_sheets() -> void:
 		notes.append(mod.get_slice(" · ", 0))
 	if NetworkManager.ping_ms >= 0:
 		notes.append("PING %d ms" % NetworkManager.ping_ms)
-	scoreboard.show_sheet({"title": "SCOREBOARD", "note": "  ·  ".join(notes), "rows": _sheet_rows(false),
-		"text": "SCOREBOARD\n\n" + _summary()})
+	if scoreboard.visible: # S25: built when Tab opens it (_process refreshes then), not behind the scenes
+		scoreboard.show_sheet({"title": "SCOREBOARD", "note": "  ·  ".join(notes), "rows": _sheet_rows(false),
+			"text": "SCOREBOARD\n\n" + _summary()})
 	if not _party.is_empty():
 		var rows: Array = []
 		for entry: Dictionary in _party:
@@ -687,6 +690,11 @@ func _layout_meter() -> void:
 	if not thresholds.is_empty():
 		_meter.max_value = maxf(_meter.max_value, thresholds[-1] * 1.2)
 	_meter.value = _power
+	# S25: the marks were rebuilt ten times a second; now only when something they depend on changed.
+	var layout := [thresholds, _meter.max_value, _meter.size, _required]
+	if layout == _marks_layout:
+		return
+	_marks_layout = layout
 	for child in _marks.get_children():
 		if child != _threshold:
 			child.free()
@@ -702,13 +710,19 @@ func _layout_meter() -> void:
 	_threshold.size = Vector2(3, _meter.size.y + 8)
 
 
+# S25: a theme override lays the label out again even with the same value.
+func _set_warning_size(size: int) -> void:
+	if size != _warning_size:
+		_warning_size = size
+		_labels.Warning.add_theme_font_size_override("font_size", size)
+
+
 ## Storm status line. Danger (taking damage now) always shows, larger; otherwise the ring status only flashes
 ## for STORM_FLASH_ON s every STORM_FLASH_EVERY s (and right when a ring or warning starts). Power is only
 ## mentioned to a mage who is below the requirement; villagers never see it.
 func _storm_text() -> String:
 	var storm := GameEvents.system(&"firestorm") as FirestormManager
 	var active := storm != null and storm.stage > 0 and _phase == Enums.Phase.HUNT
-	_labels.Warning.add_theme_font_size_override("font_size", 18)
 	if active and is_instance_valid(_local) and bool(_local.get("is_alive")):
 		var danger := ""
 		if _role == Enums.Role.MAGE and _power < _required:
@@ -716,8 +730,9 @@ func _storm_text() -> String:
 		elif _role != Enums.Role.MAGE and not storm.is_inside((_local as Node3D).global_position):
 			danger = "🔥 IN THE FIRESTORM — LOSING %d HP/s · RUN INSIDE THE ZONE" % int(storm.tuning.damage_per_second)
 		if not danger.is_empty():
-			_labels.Warning.add_theme_font_size_override("font_size", 22)
+			_set_warning_size(22)
 			return danger
+	_set_warning_size(18)
 	if fmod(_flash_clock, STORM_FLASH_EVERY) >= STORM_FLASH_ON:
 		return ""
 	var rings := storm.ring_count() if storm else 0

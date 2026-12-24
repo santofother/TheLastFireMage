@@ -37,6 +37,7 @@ var _winner: int = Enums.Winner.NONE
 var _reason := ""
 var _autostart_used := false
 var _session_closed := false
+var _next_lobby_refresh := 0 # msec
 var _roster_key := "uninitialized"
 ## funky-physics: the lobby is the docks; this panel only shows while the host stall (or Esc) opened it.
 var _panel_open := false
@@ -777,6 +778,11 @@ func _update_ui() -> void:
 	_settings_btn.visible = host and _lobby.visible
 	if not _lobby.visible:
 		_settings_panel.visible = false
+	# S25: refreshes ten times a second while open (at once when it opens), twice a second while closed in the lobby,
+	# never during a round.
+	if phase != Enums.Phase.LOBBY or (was_visible == _lobby.visible and Time.get_ticks_msec() < _next_lobby_refresh):
+		return
+	_next_lobby_refresh = Time.get_ticks_msec() + (100 if _lobby.visible else 500)
 	var roster := Players.all()
 	_update_lobby_cards(roster)
 	var key := ""
@@ -975,7 +981,12 @@ func _update_lobby_cards(roster: Array[Node]) -> void:
 		var slot := _slots[i]
 		var p: Player = ordered[i] as Player if i < ordered.size() else null
 		var mine := p != null and p.is_local()
-		slot["panel"].add_theme_stylebox_override("panel", _card_styles["you" if mine else ("filled" if p else "empty")])
+		# S25: setting a theme override makes the whole card lay out again, so only when it changes.
+		var look: String = "you" if mine else ("filled" if p else "empty")
+		if slot.get("look", "") != look:
+			slot["look"] = look
+			slot["panel"].add_theme_stylebox_override("panel", _card_styles[look])
+			slot["name"].add_theme_color_override("font_color", UiStyle.GOLD if p else Color("c99a6a"))
 		# WHY: hide arrows by alpha, not visibility, so every card's portrait sits in the same place.
 		for arrow: Button in [slot["prev"], slot["next"]]:
 			arrow.modulate.a = 1.0 if mine else 0.0
@@ -985,13 +996,11 @@ func _update_lobby_cards(roster: Array[Node]) -> void:
 		slot["empty"].visible = p == null
 		if p == null:
 			slot["name"].text = "OPEN SLOT"
-			slot["name"].add_theme_color_override("font_color", Color("c99a6a"))
 			slot["sub"].text = ""
 			continue
 		var skin := VillagerSkins.clamp_id(p.villager_skin)
 		slot["portrait"].texture = _portraits[clampi(skin, 0, _portraits.size() - 1)]
 		slot["name"].text = p.display_name.to_upper()
-		slot["name"].add_theme_color_override("font_color", UiStyle.GOLD)
 		var tags: Array[String] = []
 		if p.peer_id == 1:
 			tags.append("Host")
@@ -1016,3 +1025,4 @@ func _change_character(direction := 1) -> void:
 		var next: int = posmod(local.villager_skin + direction, count)
 		VillagerSkins.local = next
 		local.villager_skin = next
+		_next_lobby_refresh = 0
